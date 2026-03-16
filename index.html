@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kirkland Certified</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header id="header">
+    <div class="header-left">
+      <span class="header-icon">🛒</span>
+      <div class="header-titles">
+        <h1>Kirkland Certified</h1>
+        <p>Check 'em all</p>
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="progress-text">
+        <span id="visited-count">0</span><span class="sep">/</span><span id="total-count">0</span>
+        <span class="visited-label">visited</span>
+      </div>
+      <div class="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button id="list-toggle" class="list-btn" title="View location list">☰ List</button>
+    </div>
+  </header>
+
+  <div id="app">
+    <div id="map"></div>
+
+    <div id="sidebar" class="hidden">
+      <div class="sidebar-header">
+        <h2>Locations by State</h2>
+        <button id="sidebar-close" aria-label="Close">✕</button>
+      </div>
+      <div id="state-groups"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
