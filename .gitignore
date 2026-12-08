@@ -1,0 +1,18 @@
+# Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfvars
+terraform/*.tfstate
+terraform/*.tfstate.backup
+
+# Generated
+worker/wrangler.toml
+
+# Wrangler cache
+.wrangler/
+
+# Claude Code
+.claude/
+
+# macOS
+.DS_Store

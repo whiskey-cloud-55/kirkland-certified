@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kirkland Certified</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ── Login overlay ─────────────────────────────────────────────────── -->
+  <div id="login-overlay" class="hidden">
+    <div class="login-card">
+      <span class="login-icon">🛒</span>
+      <h1>Kirkland Certified</h1>
+      <p>Track every Costco you've visited.</p>
+      <a href="/auth/login" class="apple-btn">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 814 1000" width="18" height="18" fill="white">
+          <path d="M788.1 340.9c-5.8 4.5-108.2 62.2-108.2 190.5 0 148.4 130.3 200.9 134.2 202.2-.6 3.2-20.7 71.9-68.7 141.9-42.8 61.6-87.5 123.1-155.5 123.1s-85.5-39.5-164-39.5c-76 0-103.7 40.8-165.9 40.8s-105-42.3-150.3-107.9C46.1 790 0 653.4 0 519.5c0-227.1 145.2-347.4 288.4-347.4 78.8 0 144.1 52.2 192.4 52.2 46.5 0 119.3-55.2 208.9-55.2zm-180 60c-43.5 0-96 28.5-131.5 28.5-38 0-90.8-30.2-134.3-30.2C216.5 399.2 100 495.5 100 651.5c0 96.2 37.5 198 83.5 264.3 39.8 57.2 74.8 84.2 117.2 84.2 44 0 71.8-28.5 131-28.5 60.5 0 84.2 28.5 130.7 28.5 44.2 0 80.7-31.5 119.5-85 33-46 55-98.5 55-100.2-3.2-1.5-109.5-49.5-109.5-187.2 0-116 88.5-168.5 91.2-170.5z"/>
+        </svg>
+        Sign in with Apple
+      </a>
+    </div>
+  </div>
+
+  <!-- ── Main app ───────────────────────────────────────────────────────── -->
+  <header id="header">
+    <div class="header-left">
+      <span class="header-icon">🛒</span>
+      <div class="header-titles">
+        <h1>Kirkland Certified</h1>
+        <p>Check 'em all</p>
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="progress-text">
+        <span id="visited-count">0</span><span class="sep">/</span><span id="total-count">0</span>
+        <span class="visited-label">visited</span>
+      </div>
+      <div class="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+    </div>
+    <div class="header-right">
+      <button id="list-toggle" class="list-btn" title="View location list">☰ List</button>
+      <a href="/auth/logout" class="logout-btn" title="Sign out">Sign out</a>
+    </div>
+  </header>
+
+  <div id="app">
+    <div id="map"></div>
+
+    <div id="sidebar" class="hidden">
+      <div class="sidebar-header">
+        <h2>Locations by State</h2>
+        <button id="sidebar-close" aria-label="Close">✕</button>
+      </div>
+      <div id="state-groups"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
