@@ -5,9 +5,6 @@ terraform/terraform.tfvars
 terraform/*.tfstate
 terraform/*.tfstate.backup
 
-# Generated
-worker/wrangler.toml
-
 # Wrangler cache
 .wrangler/
 

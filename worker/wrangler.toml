@@ -1,0 +1,21 @@
+name             = "kirkland-certified"
+main             = "src/index.js"
+compatibility_date = "2024-01-01"
+account_id       = "342e0973b0b1253bc8b5c175b2a9b1c5"
+workers_dev      = true
+routes           = [{ pattern = "kirklandcertified.com", custom_domain = true }]
+
+[assets]
+directory = "../public"
+binding   = "ASSETS"
+
+[vars]
+APPLE_SERVICE_ID = "com.rasure.kirklandcertified"
+APPLE_TEAM_ID    = "B285TTK5W3"
+APPLE_KEY_ID     = "486S48C5C9"
+HOSTNAME         = "kirklandcertified.com"
+
+[[d1_databases]]
+binding       = "DB"
+database_name = "kirkland-certified"
+database_id   = "69b09516-4d7b-441c-a847-1567116f1044"
