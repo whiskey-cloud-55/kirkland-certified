@@ -11,6 +11,8 @@ const OUT = fileURLToPath(new URL('../public/locations.js', import.meta.url));
 const CACHE_DIR = fileURLToPath(new URL('../.cache/locations/', import.meta.url));
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const FRESH = process.argv.includes('--fresh');
+// Be polite to the free Overpass servers: pause between states. Override with STATE_DELAY_MS.
+const STATE_DELAY_MS = Number(process.env.STATE_DELAY_MS) || 20000;
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -70,8 +72,9 @@ out center tags;`;
 
   const errors = [];
   for (let attempt = 1; attempt <= 10; attempt++) {
-    const endpoint = ENDPOINTS[(attempt - 1) % ENDPOINTS.length];
-    let waitMs = Math.min(attempt * 10000, 60000);
+    // Stay on the primary server for three attempts before trying a volunteer-run mirror.
+    const endpoint = ENDPOINTS[Math.floor((attempt - 1) / 3) % ENDPOINTS.length];
+    let waitMs = Math.min(attempt * 15000, 120000);
     try {
       const res = await fetch(endpoint, { method: 'POST', headers: HEADERS, body: `data=${encodeURIComponent(q)}` });
       if (res.ok) {
@@ -185,7 +188,7 @@ for (const code of Object.keys(STATES)) {
 
   console.log(`${found.length}`);
   all.push(...found);
-  if (!lastWasCached) await sleep(6000);
+  if (!lastWasCached) await sleep(STATE_DELAY_MS);
 }
 
 // Load the previous generated list so each warehouse keeps its permanent id.
