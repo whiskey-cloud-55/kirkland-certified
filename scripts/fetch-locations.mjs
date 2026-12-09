@@ -5,8 +5,18 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 
 const OUT = fileURLToPath(new URL('../public/locations.js', import.meta.url));
+// Flags:  --cache-only        rebuild from .cache/locations/ with no Overpass requests
+//         --states=AZ,WA      only these states (implies a partial run)
+//         --out=path.js       write here instead of public/locations.js (ids still continue from the real file)
+//         --fresh             ignore the cache
+const flag = name => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const CACHE_ONLY = process.argv.includes('--cache-only');
+const ONLY_STATES = flag('states')?.split(',').map(x => x.trim().toUpperCase()).filter(Boolean);
+const OUT_FILE = flag('out') ? resolve(flag('out')) : OUT;
+const PARTIAL = CACHE_ONLY || Boolean(ONLY_STATES);
 // Per-state results are cached so an interrupted run can resume. Pass --fresh to ignore the cache.
 const CACHE_DIR = fileURLToPath(new URL('../.cache/locations/', import.meta.url));
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -49,6 +59,14 @@ const CITY_OVERRIDES = {
   '30.448,-90.132': 'Covington',
 };
 
+const overrideCity = (lat, lng) => {
+  const hit = Object.entries(CITY_OVERRIDES).find(([k]) => {
+    const [oLat, oLng] = k.split(',').map(Number);
+    return Math.abs(oLat - lat) < 0.002 && Math.abs(oLng - lng) < 0.002;
+  });
+  return hit ? hit[1] : '';
+};
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let lastWasCached = false;
@@ -56,6 +74,9 @@ let lastWasCached = false;
 async function queryState(code) {
   lastWasCached = false;
   const cacheFile = `${CACHE_DIR}${code}.json`;
+  if (CACHE_ONLY) {
+    return existsSync(cacheFile) ? JSON.parse(readFileSync(cacheFile, 'utf8')) : null;
+  }
   if (!FRESH && existsSync(cacheFile) && Date.now() - statSync(cacheFile).mtimeMs < CACHE_TTL_MS) {
     process.stdout.write('(cached) ');
     lastWasCached = true;
@@ -127,11 +148,19 @@ const shortStreet = street => clean(street).split(' ').map(w => ABBR[w] || w).jo
 const all = [];
 const warnings = [];
 
-for (const code of Object.keys(STATES)) {
+for (const code of ONLY_STATES || Object.keys(STATES)) {
+  if (!STATES[code]) {
+    console.error(`Unknown state code: ${code}`);
+    process.exit(1);
+  }
   process.stdout.write(`${code} ... `);
   const elements = await queryState(code);
+  if (!elements) {
+    console.log('not cached, skipped');
+    continue;
+  }
+  // Pass 1: collect candidates from the raw OSM elements.
   const found = [];
-
   for (const el of elements) {
     const lat = el.lat ?? el.center?.lat;
     const lng = el.lon ?? el.center?.lon;
@@ -142,53 +171,87 @@ for (const code of Object.keys(STATES)) {
     // Same place mapped as both a node and a building outline: keep one.
     if (found.some(f => f.type === type && Math.abs(f.lat - lat) < 0.002 && Math.abs(f.lng - lng) < 0.002)) continue;
 
-    let city = clean(tags['addr:city']);
-    if (!city) {
-      const hit = Object.entries(CITY_OVERRIDES).find(([k]) => {
-        const [oLat, oLng] = k.split(',').map(Number);
-        return Math.abs(oLat - lat) < 0.002 && Math.abs(oLng - lng) < 0.002;
-      });
-      city = hit ? hit[1] : '';
+    found.push({
+      type, state: code, lat, lng,
+      business: type === 'warehouse' && /business center/i.test(tags.name || ''),
+      city: clean(tags['addr:city']) || overrideCity(lat, lng),
+      street: shortStreet(tags['addr:street']),
+      houseNumber: clean(tags['addr:housenumber']),
+      zip: clean(tags['addr:postcode']),
+      ref: `${el.type}/${el.id}`,
+    });
+  }
+
+  // Pass 2: fill in missing cities. Warehouses ask the Census geocoder. Gas stations sit in a
+  // warehouse's parking lot, so they borrow the nearest warehouse's city (and street if missing).
+  const warehouses = found.filter(f => f.type === 'warehouse');
+  for (const f of warehouses.filter(w => !w.city)) {
+    f.city = (await censusPlace(f.lat, f.lng)) || '';
+    await sleep(300);
+  }
+  for (const f of found.filter(x => x.type === 'gas' && !x.city)) {
+    let nearest = null;
+    let best = 0.01 ** 2;
+    for (const w of warehouses) {
+      if (!w.city) continue;
+      const d = (w.lat - f.lat) ** 2 + (w.lng - f.lng) ** 2;
+      if (d < best) { best = d; nearest = w; }
     }
-    if (!city) {
-      city = (await censusPlace(lat, lng)) || '';
+    if (nearest) {
+      f.city = nearest.city;
+      if (!f.street) Object.assign(f, { street: nearest.street, houseNumber: nearest.houseNumber, zip: nearest.zip });
+    } else {
+      f.city = (await censusPlace(f.lat, f.lng)) || '';
       await sleep(300);
     }
-    if (!city) {
-      city = `Near ${lat.toFixed(2)}, ${lng.toFixed(2)}`;
-      warnings.push(`${code}: no city for ${lat.toFixed(4)}, ${lng.toFixed(4)} (osm ${el.type}/${el.id})`);
-    }
-    const business = type === 'warehouse' && /business center/i.test(tags.name || '');
-    const street = shortStreet(tags['addr:street']);
-    const streetLine = [clean(tags['addr:housenumber']), street].filter(Boolean).join(' ');
-    const zip = clean(tags['addr:postcode']);
-    const address = street
-      ? [streetLine, city, `${code}${zip ? ' ' + zip : ''}`].join(', ')
+  }
+  for (const f of found.filter(x => !x.city)) {
+    f.city = `Near ${f.lat.toFixed(2)}, ${f.lng.toFixed(2)}`;
+    warnings.push(`${code}: no city for ${f.lat.toFixed(4)}, ${f.lng.toFixed(4)} (osm ${f.ref})`);
+  }
+
+  for (const f of found) {
+    f.address = f.street
+      ? [[f.houseNumber, f.street].filter(Boolean).join(' '), f.city, `${code}${f.zip ? ' ' + f.zip : ''}`].join(', ')
       : '';
-    found.push({ type, business, city, state: code, lat, lng, street, address });
   }
 
   // Names: "Costco Phoenix", "Costco Gas Phoenix". When a city has several of the same kind,
-  // append the street: "Costco Phoenix – E Cactus Rd".
+  // append the street ("Costco Phoenix \u2013 E Cactus Rd"). Only entries with no street need a number.
   const groupKey = f => `${f.type}|${f.business}|${f.city}`;
-  const counts = {};
-  found.forEach(f => { counts[groupKey(f)] = (counts[groupKey(f)] || 0) + 1; });
+  const groups = {};
+  found.forEach(f => { (groups[groupKey(f)] ||= []).push(f); });
   found.sort((a, b) =>
     a.city.localeCompare(b.city) || (a.type === b.type ? 0 : a.type === 'warehouse' ? -1 : 1) ||
     a.street.localeCompare(b.street) || b.lat - a.lat);
-  const seen = {};
   for (const f of found) {
     const kind = f.type === 'gas' ? 'Costco Gas' : f.business ? 'Costco Business Center' : 'Costco';
     f.name = `${kind} ${f.city}`;
-    if (counts[groupKey(f)] > 1) {
-      seen[groupKey(f)] = (seen[groupKey(f)] || 0) + 1;
-      f.name += ` \u2013 ${f.street || '#' + seen[groupKey(f)]}`;
+    const group = groups[groupKey(f)];
+    if (group.length > 1) {
+      if (f.street) {
+        f.name += ` \u2013 ${f.street}`;
+      } else {
+        const unnamed = group.filter(g => !g.street);
+        if (unnamed.length > 1) f.name += ` #${unnamed.indexOf(f) + 1}`;
+      }
+    }
+  }
+
+  // Safety net: any names that are still identical get a number.
+  const nameCounts = {};
+  found.forEach(f => { nameCounts[f.name] = (nameCounts[f.name] || 0) + 1; });
+  const nameSeen = {};
+  for (const f of found) {
+    if (nameCounts[f.name] > 1) {
+      nameSeen[f.name] = (nameSeen[f.name] || 0) + 1;
+      f.name += ` #${nameSeen[f.name]}`;
     }
   }
 
   console.log(`${found.length}`);
   all.push(...found);
-  if (!lastWasCached) await sleep(STATE_DELAY_MS);
+  if (!lastWasCached && !CACHE_ONLY) await sleep(STATE_DELAY_MS);
 }
 
 // Load the previous generated list so each warehouse keeps its permanent id.
@@ -200,7 +263,7 @@ if (existsSync(OUT)) {
   }
 }
 
-if (previous.length && all.length < previous.length * 0.9) {
+if (!PARTIAL && previous.length && all.length < previous.length * 0.9) {
   console.error(`\nAborting: found ${all.length} locations but the existing list has ${previous.length}. ` +
     'Overpass likely returned partial data; leaving locations.js untouched.');
   process.exit(1);
@@ -235,9 +298,9 @@ for (const f of all) {
 }
 out += '];\n';
 
-writeFileSync(OUT, out);
-console.log(`\nWrote ${all.length} locations (${all.filter(f => f.type === 'warehouse').length} warehouses, ${all.filter(f => f.type === 'gas').length} gas stations) to ${OUT}`);
-if (previous.length) console.log(`Kept ${claimed.size} ids, added ${all.length - claimed.size}, removed ${removed.length}.`);
+writeFileSync(OUT_FILE, out);
+console.log(`\nWrote ${all.length} locations (${all.filter(f => f.type === 'warehouse').length} warehouses, ${all.filter(f => f.type === 'gas').length} gas stations) to ${OUT_FILE}`);
+if (previous.length && !PARTIAL) console.log(`Kept ${claimed.size} ids, added ${all.length - claimed.size}, removed ${removed.length}.`);
 if (warnings.length) {
   console.log(`\n${warnings.length} entries had no city name:`);
   warnings.forEach(w => console.log('  ' + w));
