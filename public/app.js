@@ -172,8 +172,15 @@ function updateSidebarItem(id) {
 }
 
 // ── Sidebar toggle ────────────────────────────────────────────────────────────
-document.getElementById('list-toggle').addEventListener('click', () => {
+const listToggle = document.getElementById('list-toggle');
+listToggle.addEventListener('click', () => {
   sidebar.classList.toggle('hidden');
+});
+listToggle.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    sidebar.classList.toggle('hidden');
+  }
 });
 
 document.getElementById('sidebar-close').addEventListener('click', () => {

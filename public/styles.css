@@ -56,12 +56,23 @@ body {
 }
 
 .header-center {
-  flex: 1;
+  flex: 0 1 auto;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   min-width: 0;
+  cursor: pointer;
+  padding: 4px 12px;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+.header-center:hover,
+.header-center:focus-visible {
+  background: rgba(255,255,255,0.15);
+  outline: none;
 }
 
 .progress-text {
@@ -103,22 +114,6 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.list-btn {
-  background: rgba(255,255,255,0.15);
-  border: 1px solid rgba(255,255,255,0.3);
-  color: white;
-  padding: 6px 12px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 0.82rem;
-  white-space: nowrap;
-  transition: background 0.15s;
-}
-
-.list-btn:hover {
-  background: rgba(255,255,255,0.28);
 }
 
 /* ── App + Map ───────────────────────────────────────────────────────────── */
