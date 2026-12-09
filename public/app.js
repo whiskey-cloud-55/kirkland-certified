@@ -449,7 +449,13 @@ function openBadges() {
       const desc = document.createElement('div');
       desc.className = 'badge-desc';
       desc.textContent = b.earned ? b.desc : `${b.have}/${b.need} \u00b7 ${b.desc}`;
-      tile.append(icon, name, desc);
+      const bar = document.createElement('div');
+      bar.className = 'badge-bar';
+      const fill = document.createElement('div');
+      fill.className = 'badge-bar-fill';
+      fill.style.width = `${b.need ? Math.round((b.have / b.need) * 100) : 100}%`;
+      bar.appendChild(fill);
+      tile.append(icon, name, desc, bar);
       grid.appendChild(tile);
     }
     badgesList.append(heading, grid);

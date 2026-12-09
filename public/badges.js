@@ -3,7 +3,6 @@
 
 const WAREHOUSE_TIERS = [
   [1, '🛒', 'First Visit'],
-  [5, '🧾', 'Regular'],
   [10, '🎟️', 'Member'],
   [25, '📦', 'Bulk Buyer'],
   [50, '🏅', 'Executive'],
@@ -12,7 +11,7 @@ const WAREHOUSE_TIERS = [
 ];
 const GAS_TIERS = [
   [1, '⛽', "Fill 'er Up"],
-  [10, '🛢️', 'Gas Saver'],
+  [10, '🛢️', 'Tank Topper'],
   [25, '🚗', 'Pump Pro'],
   [50, '🏎️', 'Fuel Legend'],
 ];
@@ -64,7 +63,7 @@ function computeBadges(visited, locations) {
   }
   if (gas.length) {
     badges.push({
-      id: 'pump-master', group: 'Special', icon: '🛢️', name: 'Pump Master', need: gas.length,
+      id: 'full-tank', group: 'Special', icon: '🏁', name: 'Full Tank', need: gas.length,
       have: visitedGas.length, desc: 'Visit every gas station', earned: visitedGas.length >= gas.length,
     });
   }
