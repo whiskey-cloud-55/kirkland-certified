@@ -16,3 +16,6 @@ terraform/*.tfstate.backup
 
 # Apple keys
 *.p8
+
+# Generator cache
+.cache/

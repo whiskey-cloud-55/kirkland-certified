@@ -2,11 +2,15 @@
 // Rebuilds public/locations.js from OpenStreetMap (every US Costco warehouse).
 // Usage: node scripts/fetch-locations.mjs   (Node 18+, run from your own terminal)
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const OUT = fileURLToPath(new URL('../public/locations.js', import.meta.url));
+// Per-state results are cached so an interrupted run can resume. Pass --fresh to ignore the cache.
+const CACHE_DIR = fileURLToPath(new URL('../.cache/locations/', import.meta.url));
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const FRESH = process.argv.includes('--fresh');
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
@@ -45,7 +49,17 @@ const CITY_OVERRIDES = {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+let lastWasCached = false;
+
 async function queryState(code) {
+  lastWasCached = false;
+  const cacheFile = `${CACHE_DIR}${code}.json`;
+  if (!FRESH && existsSync(cacheFile) && Date.now() - statSync(cacheFile).mtimeMs < CACHE_TTL_MS) {
+    process.stdout.write('(cached) ');
+    lastWasCached = true;
+    return JSON.parse(readFileSync(cacheFile, 'utf8'));
+  }
+
   const q = `[out:json][timeout:90];
 area["ISO3166-2"="US-${code}"]->.a;
 (
@@ -53,24 +67,33 @@ area["ISO3166-2"="US-${code}"]->.a;
   nwr["brand:wikidata"="${COSTCO_WIKIDATA}"]["amenity"="fuel"](area.a);
 );
 out center tags;`;
-  let lastErr;
-  for (let attempt = 1; attempt <= 6; attempt++) {
+
+  const errors = [];
+  for (let attempt = 1; attempt <= 10; attempt++) {
     const endpoint = ENDPOINTS[(attempt - 1) % ENDPOINTS.length];
+    let waitMs = Math.min(attempt * 10000, 60000);
     try {
       const res = await fetch(endpoint, { method: 'POST', headers: HEADERS, body: `data=${encodeURIComponent(q)}` });
       if (res.ok) {
         const json = await res.json();
-        if (Array.isArray(json.elements)) return json.elements;
-        lastErr = new Error(`${endpoint}: unexpected response`);
+        if (Array.isArray(json.elements)) {
+          mkdirSync(CACHE_DIR, { recursive: true });
+          writeFileSync(cacheFile, JSON.stringify(json.elements));
+          return json.elements;
+        }
+        errors.push(`${endpoint}: unexpected response`);
       } else {
-        lastErr = new Error(`${endpoint}: HTTP ${res.status}`);
+        errors.push(`${endpoint}: HTTP ${res.status}`);
+        const retryAfter = Number(res.headers.get('retry-after'));
+        if (retryAfter > 0) waitMs = Math.max(waitMs, retryAfter * 1000);
       }
     } catch (err) {
-      lastErr = new Error(`${endpoint}: ${err.message}`);
+      errors.push(`${endpoint}: ${err.cause?.code || err.message}`);
     }
-    await sleep(attempt * 5000);
+    process.stdout.write(`(retry ${attempt}) `);
+    await sleep(waitMs);
   }
-  throw new Error(`Overpass failed for ${code}: ${lastErr.message}`);
+  throw new Error(`Overpass failed for ${code} after 10 attempts:\n  ${errors.join('\n  ')}`);
 }
 
 // Fallback when OSM has no addr:city: ask the US Census geocoder for the place name.
@@ -162,7 +185,7 @@ for (const code of Object.keys(STATES)) {
 
   console.log(`${found.length}`);
   all.push(...found);
-  await sleep(2500);
+  if (!lastWasCached) await sleep(6000);
 }
 
 // Load the previous generated list so each warehouse keeps its permanent id.
