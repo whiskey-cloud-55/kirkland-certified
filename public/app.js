@@ -89,7 +89,7 @@ LOCATIONS.forEach(loc => {
     icon: makeIcon(visited.has(loc.id)),
   }).addTo(map);
 
-  marker.bindPopup(makePopupContent(loc), { maxWidth: 200 });
+  marker.bindPopup(() => makePopupContent(loc), { maxWidth: 200 });
   markers[loc.id] = marker;
 });
 
@@ -180,12 +180,194 @@ document.getElementById('sidebar-close').addEventListener('click', () => {
   sidebar.classList.add('hidden');
 });
 
+// ── Geolocation ───────────────────────────────────────────────────────────────
+let youMarker = null;
+let youAccuracy = null;
+
+function distanceKm(lat1, lng1, lat2, lng2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const h = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+function showYou(lat, lng, accuracy) {
+  if (youMarker) {
+    youMarker.setLatLng([lat, lng]);
+    youAccuracy.setLatLng([lat, lng]).setRadius(accuracy);
+    return;
+  }
+  youAccuracy = L.circle([lat, lng], {
+    radius: accuracy,
+    color: '#1a73e8',
+    weight: 1,
+    fillColor: '#1a73e8',
+    fillOpacity: 0.1,
+    interactive: false,
+  }).addTo(map);
+  youMarker = L.marker([lat, lng], {
+    icon: L.divIcon({ className: '', html: '<div class="you-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+    zIndexOffset: 1000,
+    interactive: false,
+    keyboard: false,
+  }).addTo(map);
+}
+
+function locateUser({ manual = false } = {}) {
+  if (!('geolocation' in navigator)) return;
+
+  navigator.geolocation.getCurrentPosition(pos => {
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    showYou(lat, lng, accuracy);
+
+    const nearest = LOCATIONS
+      .map(loc => ({ loc, km: distanceKm(lat, lng, loc.lat, loc.lng) }))
+      .sort((a, b) => a.km - b.km)
+      .slice(0, 3);
+
+    if (nearest[0].km > 300) {
+      // Far from every store (e.g. outside the US): show the dot but keep the national view.
+      if (manual) map.setView([lat, lng], 8);
+      return;
+    }
+    const bounds = L.latLngBounds([[lat, lng], ...nearest.map(n => [n.loc.lat, n.loc.lng])]);
+    map.fitBounds(bounds, { padding: [60, 60], maxZoom: 13 });
+  }, err => {
+    if (manual) {
+      alert(err.code === 1
+        ? 'Location access is blocked. Allow it for this site in your browser settings to see where you are.'
+        : 'Could not determine your location.');
+    }
+  }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+}
+
+const LocateControl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd() {
+    const box = L.DomUtil.create('div', 'leaflet-bar leaflet-control locate-control');
+    const btn = L.DomUtil.create('a', 'locate-btn', box);
+    btn.href = '#';
+    btn.title = 'Show my location';
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-label', 'Show my location');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.on(btn, 'click', e => {
+      L.DomEvent.preventDefault(e);
+      locateUser({ manual: true });
+    });
+    return box;
+  },
+});
+new LocateControl().addTo(map);
+
+// ── User menu & check-in history ──────────────────────────────────────────────
+const userMenu = document.getElementById('user-menu');
+const userMenuBtn = document.getElementById('user-menu-btn');
+const historyOverlay = document.getElementById('history-overlay');
+const historyList = document.getElementById('history-list');
+const historySummary = document.getElementById('history-summary');
+const dateFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+
+function setMenuOpen(open) {
+  userMenu.classList.toggle('hidden', !open);
+  userMenuBtn.setAttribute('aria-expanded', String(open));
+}
+
+function closeHistory() {
+  historyOverlay.classList.add('hidden');
+}
+
+async function openHistory() {
+  setMenuOpen(false);
+  historyOverlay.classList.remove('hidden');
+  historySummary.textContent = '';
+  historyList.textContent = 'Loading…';
+
+  const res = await fetch('/api/history');
+  if (!res.ok) {
+    historyList.textContent = 'Could not load your history.';
+    return;
+  }
+
+  const byId = new Map(LOCATIONS.map(l => [l.id, l]));
+  const rows = (await res.json()).filter(r => byId.has(r.location_id));
+
+  historyList.textContent = '';
+  historySummary.textContent = rows.length === 1 ? '1 location visited' : `${rows.length} locations visited`;
+
+  if (!rows.length) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = 'No check-ins yet. Tap a pin on the map and choose "Mark as Visited".';
+    historyList.appendChild(empty);
+    return;
+  }
+
+  let lastDay = '';
+  for (const row of rows) {
+    const loc = byId.get(row.location_id);
+    const day = row.created_at ? dateFmt.format(new Date(row.created_at * 1000)) : 'Date unknown';
+
+    if (day !== lastDay) {
+      const heading = document.createElement('div');
+      heading.className = 'history-day';
+      heading.textContent = day;
+      historyList.appendChild(heading);
+      lastDay = day;
+    }
+
+    const item = document.createElement('button');
+    item.className = 'history-item';
+    const city = document.createElement('span');
+    city.textContent = loc.city;
+    const state = document.createElement('span');
+    state.className = 'history-state';
+    state.textContent = loc.state;
+    item.append(city, state);
+    item.addEventListener('click', () => {
+      closeHistory();
+      map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 10));
+      markers[loc.id]?.openPopup();
+    });
+    historyList.appendChild(item);
+  }
+}
+
+userMenuBtn.addEventListener('click', e => {
+  e.stopPropagation();
+  setMenuOpen(userMenu.classList.contains('hidden'));
+});
+document.addEventListener('click', e => {
+  if (!userMenu.contains(e.target)) setMenuOpen(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    setMenuOpen(false);
+    closeHistory();
+  }
+});
+document.getElementById('menu-history').addEventListener('click', openHistory);
+document.getElementById('history-close').addEventListener('click', closeHistory);
+historyOverlay.addEventListener('click', e => {
+  if (e.target === historyOverlay) closeHistory();
+});
+
 // ── Bootstrap: check auth then load checkins ──────────────────────────────────
 async function init() {
   const meRes = await fetch('/api/me');
   if (!meRes.ok) {
     document.getElementById('login-overlay').classList.remove('hidden');
     return;
+  }
+
+  const user = await meRes.json();
+  if (user.email) {
+    const emailEl = document.getElementById('user-menu-email');
+    emailEl.textContent = user.email;
+    emailEl.classList.remove('hidden');
   }
 
   const checkinRes = await fetch('/api/checkins');
@@ -197,6 +379,7 @@ async function init() {
   updateProgress();
   refreshMarkers();
   buildSidebar();
+  locateUser();
 }
 
 init();

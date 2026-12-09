@@ -75,6 +75,17 @@ async function handleCheckins(request, env) {
   return json({ error: 'Method not allowed' }, 405);
 }
 
+async function handleHistory(request, env) {
+  const userId = await requireAuth(request, env);
+  if (!userId) return json({ error: 'Unauthorized' }, 401);
+
+  const rows = await env.DB
+    .prepare('SELECT location_id, created_at FROM checkins WHERE user_id = ? ORDER BY created_at DESC, location_id')
+    .bind(userId)
+    .all();
+  return json(rows.results);
+}
+
 async function handleCheckinToggle(request, env, locationId) {
   const userId = await requireAuth(request, env);
   if (!userId) return json({ error: 'Unauthorized' }, 401);
@@ -121,6 +132,7 @@ export default {
       }
       if (path === '/api/me')        return await handleMe(request, env);
       if (path === '/api/checkins')  return await handleCheckins(request, env);
+      if (path === '/api/history')   return await handleHistory(request, env);
 
       const checkinMatch = path.match(/^\/api\/checkins\/(\d+)$/);
       if (checkinMatch) return await handleCheckinToggle(request, env, checkinMatch[1]);

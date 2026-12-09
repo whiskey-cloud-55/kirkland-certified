@@ -100,6 +100,9 @@ body {
 
 .header-right {
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .list-btn {
@@ -413,18 +416,221 @@ body {
   background: #333;
 }
 
-/* ── Logout button ───────────────────────────────────────────────────────── */
+/* ── User menu ───────────────────────────────────────────────────────────── */
 
-.logout-btn {
-  font-size: 13px;
-  color: #666;
-  text-decoration: none;
-  padding: 4px 8px;
-  border-radius: 4px;
-  margin-left: 8px;
+.hidden {
+  display: none;
 }
 
-.logout-btn:hover {
-  background: rgba(0,0,0,0.06);
+.user-menu-wrap {
+  position: relative;
+}
+
+.user-btn {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255,255,255,0.15);
+  border: 1px solid rgba(255,255,255,0.3);
+  color: white;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.user-btn:hover,
+.user-btn[aria-expanded="true"] {
+  background: rgba(255,255,255,0.28);
+}
+
+.user-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  min-width: 210px;
+  background: white;
+  color: #222;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.25);
+  padding: 6px;
+  z-index: 1100;
+}
+
+.user-menu-email {
+  padding: 8px 12px 10px;
+  font-size: 0.78rem;
+  color: #777;
+  border-bottom: 1px solid #eee;
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #222;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.user-menu-item:hover {
+  background: #f1f5f9;
+}
+
+/* ── Check-in history ────────────────────────────────────────────────────── */
+
+#history-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#history-overlay.hidden {
+  display: none;
+}
+
+.history-card {
+  background: white;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+}
+
+.history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: #005DAA;
+  color: white;
+  flex-shrink: 0;
+}
+
+.history-header h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+#history-close {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+#history-close:hover {
+  opacity: 1;
+  background: rgba(255,255,255,0.15);
+}
+
+.history-summary {
+  padding: 10px 16px 0;
+  font-size: 0.8rem;
+  color: #666;
+}
+
+.history-summary:empty {
+  display: none;
+}
+
+.history-list {
+  overflow-y: auto;
+  padding: 8px 8px 12px;
+  color: #444;
+}
+
+.history-list > :not(.history-item):not(.history-day):not(.history-empty) {
+  padding: 12px 8px;
+}
+
+.history-day {
+  padding: 12px 8px 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #888;
+}
+
+.history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 10px 8px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.92rem;
+  color: #222;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-item:hover {
+  background: #f1f5f9;
+}
+
+.history-state {
+  color: #888;
+  font-size: 0.8rem;
+}
+
+.history-empty {
+  padding: 16px 8px;
+  font-size: 0.9rem;
+  color: #666;
+}
+
+/* ── Geolocation ─────────────────────────────────────────────────────────── */
+
+.you-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #1a73e8;
+  border: 3px solid white;
+  box-shadow: 0 0 0 0 rgba(26,115,232,0.55), 0 1px 4px rgba(0,0,0,0.4);
+  animation: you-pulse 2s infinite;
+}
+
+@keyframes you-pulse {
+  70%  { box-shadow: 0 0 0 14px rgba(26,115,232,0), 0 1px 4px rgba(0,0,0,0.4); }
+  100% { box-shadow: 0 0 0 0 rgba(26,115,232,0), 0 1px 4px rgba(0,0,0,0.4); }
+}
+
+.locate-btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   color: #333;
 }

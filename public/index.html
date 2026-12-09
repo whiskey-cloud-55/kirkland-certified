@@ -44,7 +44,19 @@
     </div>
     <div class="header-right">
       <button id="list-toggle" class="list-btn" title="View location list">☰ List</button>
-      <a href="/auth/logout" class="logout-btn" title="Sign out">Sign out</a>
+      <div class="user-menu-wrap">
+        <button id="user-menu-btn" class="user-btn" aria-label="Account menu" aria-haspopup="true" aria-expanded="false" title="Account">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>
+          </svg>
+        </button>
+        <div id="user-menu" class="user-menu hidden" role="menu">
+          <div id="user-menu-email" class="user-menu-email hidden"></div>
+          <button id="menu-history" class="user-menu-item" role="menuitem">Check-in history</button>
+          <a href="/auth/logout" class="user-menu-item" role="menuitem">Sign out</a>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -57,6 +69,18 @@
         <button id="sidebar-close" aria-label="Close">✕</button>
       </div>
       <div id="state-groups"></div>
+    </div>
+  </div>
+
+  <!-- ── Check-in history ───────────────────────────────────────────────── -->
+  <div id="history-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="history-card">
+      <div class="history-header">
+        <h2 id="history-title">Check-in history</h2>
+        <button id="history-close" aria-label="Close">✕</button>
+      </div>
+      <div id="history-summary" class="history-summary"></div>
+      <div id="history-list" class="history-list"></div>
     </div>
   </div>
 
