@@ -67,6 +67,12 @@ const overrideCity = (lat, lng) => {
   return hit ? hit[1] : '';
 };
 
+// Manual fixes that survive every refresh. See scripts/corrections.json and its README block.
+const CORRECTIONS_FILE = fileURLToPath(new URL('./corrections.json', import.meta.url));
+const CORRECTIONS = existsSync(CORRECTIONS_FILE)
+  ? JSON.parse(readFileSync(CORRECTIONS_FILE, 'utf8')).corrections || []
+  : [];
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let lastWasCached = false;
@@ -172,7 +178,7 @@ for (const code of ONLY_STATES || Object.keys(STATES)) {
     if (found.some(f => f.type === type && Math.abs(f.lat - lat) < 0.002 && Math.abs(f.lng - lng) < 0.002)) continue;
 
     found.push({
-      type, state: code, lat, lng,
+      type, state: code, lat, lng, origLat: lat, origLng: lng,
       business: type === 'warehouse' && /business center/i.test(tags.name || ''),
       city: clean(tags['addr:city']) || overrideCity(lat, lng),
       street: shortStreet(tags['addr:street']),
@@ -254,6 +260,51 @@ for (const code of ONLY_STATES || Object.keys(STATES)) {
   if (!lastWasCached && !CACHE_ONLY) await sleep(STATE_DELAY_MS);
 }
 
+// Apply manual corrections. Each one targets the closest entry (of the same type, if given)
+// within ~300 m of its "near" point, so it keeps working when OpenStreetMap shifts a pin slightly.
+const correctionLog = [];
+for (const [i, c] of CORRECTIONS.entries()) {
+  const label = c.note || `#${i + 1} near ${c.near?.join(', ') ?? 'new entry'}`;
+  if (c.add) {
+    const a = c.add;
+    if (!STATES[a.state] || !['warehouse', 'gas'].includes(a.type) || !a.name || a.lat == null || a.lng == null) {
+      correctionLog.push(`SKIPPED (invalid add): ${label}`);
+      continue;
+    }
+    const dup = all.find(f => f.type === a.type && Math.abs(f.lat - a.lat) < 0.003 && Math.abs(f.lng - a.lng) < 0.003);
+    if (dup) {
+      correctionLog.push(`SKIPPED (already in OpenStreetMap, you can delete this correction): ${label}`);
+      continue;
+    }
+    all.push({ city: a.city || '', address: '', ...a });
+    correctionLog.push(`added: ${a.name}`);
+    continue;
+  }
+  const [nLat, nLng] = c.near || [];
+  let target = null;
+  let best = 0.003 ** 2;
+  for (const f of all) {
+    if (c.type && f.type !== c.type) continue;
+    const d = (f.lat - nLat) ** 2 + (f.lng - nLng) ** 2;
+    if (d < best) { best = d; target = f; }
+  }
+  if (!target) {
+    correctionLog.push(`NO MATCH (stale? the place may have been fixed or removed): ${label}`);
+    continue;
+  }
+  if (c.remove) {
+    all.splice(all.indexOf(target), 1);
+    correctionLog.push(`removed: ${target.name}`);
+    continue;
+  }
+  const set = c.set || {};
+  const before = target.name;
+  if (set.city && !set.name) target.name = target.name.replace(target.city, set.city);
+  if (set.city && !set.address && target.address) target.address = target.address.replace(target.city, set.city);
+  Object.assign(target, set);
+  correctionLog.push(`${before} -> ${target.name}`);
+}
+
 // Load the previous generated list so each warehouse keeps its permanent id.
 let previous = [];
 if (existsSync(OUT)) {
@@ -269,12 +320,18 @@ if (!PARTIAL && previous.length && all.length < previous.length * 0.9) {
   process.exit(1);
 }
 
+all.sort((a, b) =>
+  Object.keys(STATES).indexOf(a.state) - Object.keys(STATES).indexOf(b.state) ||
+  a.city.localeCompare(b.city) || (a.type === b.type ? 0 : a.type === 'warehouse' ? -1 : 1) ||
+  a.name.localeCompare(b.name));
+
 const claimed = new Set();
 let nextId = previous.reduce((m, p) => Math.max(m, p.id), 0);
 for (const f of all) {
+  const near = (p, lat, lng) => Math.abs(p.lat - lat) < 0.003 && Math.abs(p.lng - lng) < 0.003;
   const match = previous.find(p =>
     !claimed.has(p.id) && p.state === f.state && (p.type || 'warehouse') === f.type &&
-    Math.abs(p.lat - f.lat) < 0.003 && Math.abs(p.lng - f.lng) < 0.003);
+    (near(p, f.lat, f.lng) || near(p, f.origLat ?? f.lat, f.origLng ?? f.lng)));
   if (match) {
     claimed.add(match.id);
     f.id = match.id;
@@ -301,6 +358,10 @@ out += '];\n';
 writeFileSync(OUT_FILE, out);
 console.log(`\nWrote ${all.length} locations (${all.filter(f => f.type === 'warehouse').length} warehouses, ${all.filter(f => f.type === 'gas').length} gas stations) to ${OUT_FILE}`);
 if (previous.length && !PARTIAL) console.log(`Kept ${claimed.size} ids, added ${all.length - claimed.size}, removed ${removed.length}.`);
+if (correctionLog.length) {
+  console.log(`\nCorrections (${CORRECTIONS.length}):`);
+  correctionLog.forEach(l => console.log('  ' + l));
+}
 if (warnings.length) {
   console.log(`\n${warnings.length} entries had no city name:`);
   warnings.forEach(w => console.log('  ' + w));

@@ -1,0 +1,12 @@
+{
+  "README": [
+    "Manual fixes applied on every run of scripts/fetch-locations.mjs, including the monthly GitHub Action.",
+    "Edit this file, never public/locations.js (that file is regenerated). Each entry is one of:",
+    "  { \"near\": [lat, lng], \"type\": \"warehouse\"|\"gas\", \"set\": { \"city\": \"...\", \"name\": \"...\", \"address\": \"...\", \"lat\": 0, \"lng\": 0 }, \"note\": \"why\" }",
+    "  { \"near\": [lat, lng], \"type\": \"gas\", \"remove\": true, \"note\": \"why\" }",
+    "  { \"add\": { \"type\": \"warehouse\", \"name\": \"...\", \"city\": \"...\", \"state\": \"XX\", \"address\": \"...\", \"lat\": 0, \"lng\": 0 }, \"note\": \"why\" }",
+    "\"near\" is the entry's current coordinates (matched within ~300 m). Setting only \"city\" also fixes the name and address.",
+    "A correction that no longer matches anything is reported at the end of each run so stale ones can be deleted."
+  ],
+  "corrections": []
+}
