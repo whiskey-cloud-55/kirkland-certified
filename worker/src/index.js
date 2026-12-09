@@ -80,7 +80,7 @@ async function handleCheckinToggle(request, env, locationId) {
   if (!userId) return json({ error: 'Unauthorized' }, 401);
 
   const id = parseInt(locationId, 10);
-  if (!id || id < 1 || id > 420) return json({ error: 'Invalid location' }, 400);
+  if (!id || id < 1 || id > 5000) return json({ error: 'Invalid location' }, 400);
 
   if (request.method === 'POST') {
     await env.DB
