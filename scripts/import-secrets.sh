@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Imports Worker secrets into Cloudflare from terraform.tfvars.
 # Run once after first deploy, or any time the secrets change.
-# Usage: ./scripts/import-secrets.sh
+# Usage: ./scripts/import-secrets.sh [path/to/AuthKey_XXXXXXXXXX.p8]
+# With a .p8 path, the private key is read from that file instead of terraform.tfvars.
 
 set -euo pipefail
 
@@ -18,7 +19,13 @@ extract() {
 }
 
 # Multi-line heredoc value (apple_private_key)
+P8_FILE="${1:-}"
+if [[ -n "$P8_FILE" ]]; then
+  [[ -f "$P8_FILE" ]] || { echo "Error: $P8_FILE not found" >&2; exit 1; }
+  APPLE_PRIVATE_KEY=$(cat "$P8_FILE")
+else
 APPLE_PRIVATE_KEY=$(awk '/^apple_private_key[ \t]*=/{found=1; next} found && /^EOT/{exit} found{print}' "$TFVARS")
+fi
 SESSION_SECRET=$(extract session_secret)
 
 if [[ "${#APPLE_PRIVATE_KEY}" -lt 100 || "${#SESSION_SECRET}" -ne 64 ]]; then

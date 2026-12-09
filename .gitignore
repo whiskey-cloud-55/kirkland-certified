@@ -13,3 +13,6 @@ terraform/*.tfstate.backup
 
 # macOS
 .DS_Store
+
+# Apple keys
+*.p8
