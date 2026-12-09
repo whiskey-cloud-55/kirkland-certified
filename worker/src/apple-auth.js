@@ -172,6 +172,10 @@ export async function upsertUser(db, appleSub, email) {
 // ── Handle /auth/callback (POST from Apple) ────────────────────────────────
 
 export async function handleCallback(request, env, createSession, setSessionCookie) {
+  if (request.method !== 'POST') {
+    return new Response(null, { status: 302, headers: { Location: '/' } });
+  }
+
   const formData = await request.formData();
   const code     = formData.get('code');
   const state    = formData.get('state');
