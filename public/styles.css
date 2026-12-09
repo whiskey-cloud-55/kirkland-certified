@@ -56,7 +56,7 @@ body {
 }
 
 .header-center {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -78,6 +78,7 @@ body {
 .progress-text {
   font-size: 0.88rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .sep {
@@ -341,6 +342,32 @@ body {
 
   .header-titles p {
     display: none;
+  }
+
+  .visited-label {
+    display: none;
+  }
+
+  #header {
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .header-icon {
+    display: none;
+  }
+
+  .header-titles h1 {
+    font-size: 0.95rem;
+  }
+
+  .gas-count {
+    margin-left: 6px;
+    padding-left: 6px;
+  }
+
+  .header-center {
+    padding: 4px 8px;
   }
 
   .progress-track {
@@ -628,4 +655,43 @@ body {
   width: 30px;
   height: 30px;
   color: #333;
+}
+
+/* ── Gas stations ────────────────────────────────────────────────────────── */
+
+.marker-dot.marker-gas {
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+.marker-dot.marker-gas:hover {
+  transform: rotate(45deg) scale(1.3);
+}
+.marker-dot.marker-gas.unvisited {
+  background: #f59e0b;
+}
+
+.gas-count {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(255,255,255,0.4);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.loc-badge {
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #92400e;
+  background: #fef3c7;
+  border-radius: 4px;
+}
+
+.popup-address {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: #666;
 }

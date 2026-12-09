@@ -46,9 +46,12 @@ const CITY_OVERRIDES = {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function queryState(code) {
-  const q = `[out:json][timeout:60];
+  const q = `[out:json][timeout:90];
 area["ISO3166-2"="US-${code}"]->.a;
-nwr["brand:wikidata"="${COSTCO_WIKIDATA}"]["shop"="wholesale"](area.a);
+(
+  nwr["brand:wikidata"="${COSTCO_WIKIDATA}"]["shop"="wholesale"](area.a);
+  nwr["brand:wikidata"="${COSTCO_WIKIDATA}"]["amenity"="fuel"](area.a);
+);
 out center tags;`;
   let lastErr;
   for (let attempt = 1; attempt <= 6; attempt++) {
@@ -85,7 +88,15 @@ async function censusPlace(lat, lng) {
   }
 }
 
+const ABBR = {
+  Avenue: 'Ave', Boulevard: 'Blvd', Road: 'Rd', Street: 'St', Drive: 'Dr', Highway: 'Hwy',
+  Parkway: 'Pkwy', Lane: 'Ln', Court: 'Ct', Place: 'Pl', Circle: 'Cir', Expressway: 'Expy',
+  Freeway: 'Fwy', Turnpike: 'Tpke', Trail: 'Trl',
+  North: 'N', South: 'S', East: 'E', West: 'W', Northeast: 'NE', Northwest: 'NW', Southeast: 'SE', Southwest: 'SW',
+};
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+
+const shortStreet = street => clean(street).split(' ').map(w => ABBR[w] || w).join(' ');
 
 const all = [];
 const warnings = [];
@@ -100,10 +111,10 @@ for (const code of Object.keys(STATES)) {
     const lng = el.lon ?? el.center?.lon;
     if (lat == null || lng == null) continue;
     const tags = el.tags || {};
-    if (/gas|fuel|tire|optical|pharmacy/i.test(tags.name || '') && !/wholesale|business/i.test(tags.name || '')) continue;
+    const type = tags.shop === 'wholesale' ? 'warehouse' : 'gas';
 
-    // Same warehouse mapped as both a node and a building outline: keep one.
-    if (found.some(f => Math.abs(f.lat - lat) < 0.002 && Math.abs(f.lng - lng) < 0.002)) continue;
+    // Same place mapped as both a node and a building outline: keep one.
+    if (found.some(f => f.type === type && Math.abs(f.lat - lat) < 0.002 && Math.abs(f.lng - lng) < 0.002)) continue;
 
     let city = clean(tags['addr:city']);
     if (!city) {
@@ -121,19 +132,31 @@ for (const code of Object.keys(STATES)) {
       city = `Near ${lat.toFixed(2)}, ${lng.toFixed(2)}`;
       warnings.push(`${code}: no city for ${lat.toFixed(4)}, ${lng.toFixed(4)} (osm ${el.type}/${el.id})`);
     }
-    if (/business center/i.test(tags.name || '')) city += ' (Business Center)';
-    found.push({ city, state: code, lat, lng, street: clean(tags['addr:street']) });
+    const business = type === 'warehouse' && /business center/i.test(tags.name || '');
+    const street = shortStreet(tags['addr:street']);
+    const streetLine = [clean(tags['addr:housenumber']), street].filter(Boolean).join(' ');
+    const zip = clean(tags['addr:postcode']);
+    const address = street
+      ? [streetLine, city, `${code}${zip ? ' ' + zip : ''}`].join(', ')
+      : '';
+    found.push({ type, business, city, state: code, lat, lng, street, address });
   }
 
-  // Disambiguate multiple warehouses in the same city, e.g. "Tucson (Oracle Rd)".
+  // Names: "Costco Phoenix", "Costco Gas Phoenix". When a city has several of the same kind,
+  // append the street: "Costco Phoenix – E Cactus Rd".
+  const groupKey = f => `${f.type}|${f.business}|${f.city}`;
   const counts = {};
-  found.forEach(f => { counts[f.city] = (counts[f.city] || 0) + 1; });
+  found.forEach(f => { counts[groupKey(f)] = (counts[groupKey(f)] || 0) + 1; });
+  found.sort((a, b) =>
+    a.city.localeCompare(b.city) || (a.type === b.type ? 0 : a.type === 'warehouse' ? -1 : 1) ||
+    a.street.localeCompare(b.street) || b.lat - a.lat);
   const seen = {};
-  found.sort((a, b) => a.city.localeCompare(b.city) || b.lat - a.lat);
   for (const f of found) {
-    if (counts[f.city] > 1) {
-      seen[f.city] = (seen[f.city] || 0) + 1;
-      f.city = `${f.city} (${f.street || '#' + seen[f.city]})`;
+    const kind = f.type === 'gas' ? 'Costco Gas' : f.business ? 'Costco Business Center' : 'Costco';
+    f.name = `${kind} ${f.city}`;
+    if (counts[groupKey(f)] > 1) {
+      seen[groupKey(f)] = (seen[groupKey(f)] || 0) + 1;
+      f.name += ` \u2013 ${f.street || '#' + seen[groupKey(f)]}`;
     }
   }
 
@@ -152,7 +175,7 @@ if (existsSync(OUT)) {
 }
 
 if (previous.length && all.length < previous.length * 0.9) {
-  console.error(`\nAborting: found ${all.length} warehouses but the existing list has ${previous.length}. ` +
+  console.error(`\nAborting: found ${all.length} locations but the existing list has ${previous.length}. ` +
     'Overpass likely returned partial data; leaving locations.js untouched.');
   process.exit(1);
 }
@@ -161,7 +184,7 @@ const claimed = new Set();
 let nextId = previous.reduce((m, p) => Math.max(m, p.id), 0);
 for (const f of all) {
   const match = previous.find(p =>
-    !claimed.has(p.id) && p.state === f.state &&
+    !claimed.has(p.id) && p.state === f.state && (p.type || 'warehouse') === f.type &&
     Math.abs(p.lat - f.lat) < 0.003 && Math.abs(p.lng - f.lng) < 0.003);
   if (match) {
     claimed.add(match.id);
@@ -180,12 +203,14 @@ for (const f of all) {
     out += `  // ${STATES[f.state]}\n`;
     lastState = f.state;
   }
-  out += `  { id: ${f.id}, city: ${JSON.stringify(f.city)}, state: "${f.state}", lat: ${f.lat.toFixed(5)}, lng: ${f.lng.toFixed(5)} },\n`;
+  out += `  { id: ${f.id}, type: "${f.type}", name: ${JSON.stringify(f.name)}, city: ${JSON.stringify(f.city)}, state: "${f.state}", ` +
+    (f.address ? `address: ${JSON.stringify(f.address)}, ` : '') +
+    `lat: ${f.lat.toFixed(5)}, lng: ${f.lng.toFixed(5)} },\n`;
 }
 out += '];\n';
 
 writeFileSync(OUT, out);
-console.log(`\nWrote ${all.length} warehouses to ${OUT}`);
+console.log(`\nWrote ${all.length} locations (${all.filter(f => f.type === 'warehouse').length} warehouses, ${all.filter(f => f.type === 'gas').length} gas stations) to ${OUT}`);
 if (previous.length) console.log(`Kept ${claimed.size} ids, added ${all.length - claimed.size}, removed ${removed.length}.`);
 if (warnings.length) {
   console.log(`\n${warnings.length} entries had no city name:`);

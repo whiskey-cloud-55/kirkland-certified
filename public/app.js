@@ -1,6 +1,12 @@
 // ── State ─────────────────────────────────────────────────────────────────────
 let visited = new Set();
 const markers = {};
+const LOC_BY_ID = new Map(LOCATIONS.map(l => [l.id, l]));
+
+const isGas = loc => loc.type === 'gas';
+const locName = loc => loc.name || loc.city;
+const typeLabel = loc => (isGas(loc) ? 'Gas Station' : 'Warehouse');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ── Map ───────────────────────────────────────────────────────────────────────
 const map = L.map('map', {
@@ -16,10 +22,11 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_L
 }).addTo(map);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-function makeIcon(isVisited) {
+function makeIcon(loc) {
+  const state = visited.has(loc.id) ? 'visited' : 'unvisited';
   return L.divIcon({
     className: '',
-    html: `<div class="marker-dot ${isVisited ? 'visited' : 'unvisited'}"></div>`,
+    html: `<div class="marker-dot ${isGas(loc) ? 'marker-gas' : ''} ${state}"></div>`,
     iconSize: [12, 12],
     iconAnchor: [6, 6],
     popupAnchor: [0, -10],
@@ -30,8 +37,9 @@ function makePopupContent(loc) {
   const isV = visited.has(loc.id);
   return `
     <div class="popup-content">
-      <div class="popup-city">${loc.city}</div>
-      <div class="popup-state">${loc.state}</div>
+      <div class="popup-city">${esc(locName(loc))}</div>
+      <div class="popup-state">${typeLabel(loc)} &middot; ${esc(loc.state)}</div>
+      ${loc.address ? `<div class="popup-address">${esc(loc.address)}</div>` : ''}
       <button class="popup-btn ${isV ? 'mark-unvisited' : 'mark-visited'}"
               onclick="toggleVisited(${loc.id})">
         ${isV ? '✓ Mark as Not Visited' : 'Mark as Visited'}
@@ -40,11 +48,23 @@ function makePopupContent(loc) {
 }
 
 function updateProgress() {
-  const total = LOCATIONS.length;
-  const count = visited.size;
-  document.getElementById('visited-count').textContent = count;
-  document.getElementById('total-count').textContent = total;
-  document.getElementById('progress-fill').style.width = `${(count / total) * 100}%`;
+  const warehouses = LOCATIONS.filter(l => !isGas(l)).length;
+  const gasStations = LOCATIONS.length - warehouses;
+  let warehouseVisits = 0;
+  let gasVisits = 0;
+  for (const id of visited) {
+    const loc = LOC_BY_ID.get(id);
+    if (!loc) continue;
+    if (isGas(loc)) gasVisits += 1; else warehouseVisits += 1;
+  }
+
+  document.getElementById('visited-count').textContent = warehouseVisits;
+  document.getElementById('total-count').textContent = warehouses;
+  document.getElementById('progress-fill').style.width = warehouses ? `${(warehouseVisits / warehouses) * 100}%` : '0%';
+
+  document.getElementById('gas-visited').textContent = gasVisits;
+  document.getElementById('gas-total').textContent = gasStations;
+  document.getElementById('gas-count').classList.toggle('hidden', gasStations === 0);
 }
 
 // ── Toggle (exposed to popup inline handlers) ─────────────────────────────────
@@ -61,7 +81,7 @@ window.toggleVisited = async function (id) {
   const loc = LOCATIONS.find(l => l.id === id);
   const marker = markers[id];
   if (marker) {
-    marker.setIcon(makeIcon(visited.has(id)));
+    marker.setIcon(makeIcon(loc));
     if (marker.isPopupOpen()) {
       marker.setPopupContent(makePopupContent(loc));
     }
@@ -76,7 +96,7 @@ window.toggleVisited = async function (id) {
     if (wasVisited) { visited.add(id); } else { visited.delete(id); }
     updateProgress();
     if (marker) {
-      marker.setIcon(makeIcon(visited.has(id)));
+      marker.setIcon(makeIcon(loc));
       if (marker.isPopupOpen()) marker.setPopupContent(makePopupContent(loc));
     }
     updateSidebarItem(id);
@@ -86,7 +106,8 @@ window.toggleVisited = async function (id) {
 // ── Build map markers ─────────────────────────────────────────────────────────
 LOCATIONS.forEach(loc => {
   const marker = L.marker([loc.lat, loc.lng], {
-    icon: makeIcon(visited.has(loc.id)),
+    icon: makeIcon(loc),
+    zIndexOffset: isGas(loc) ? 0 : 100,
   }).addTo(map);
 
   marker.bindPopup(() => makePopupContent(loc), { maxWidth: 200 });
@@ -133,7 +154,7 @@ function buildSidebar() {
       item.id = `sidebar-item-${loc.id}`;
       item.innerHTML = `
         <div class="location-check">${visited.has(loc.id) ? '✓' : ''}</div>
-        <span>${loc.city}</span>`;
+        <span>${esc(locName(loc))}</span>${isGas(loc) ? '<span class="loc-badge">Gas</span>' : ''}`;
       item.addEventListener('click', () => {
         window.toggleVisited(loc.id);
         map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 10));
@@ -150,7 +171,7 @@ function buildSidebar() {
 
 function refreshMarkers() {
   LOCATIONS.forEach(loc => {
-    markers[loc.id]?.setIcon(makeIcon(visited.has(loc.id)));
+    markers[loc.id]?.setIcon(makeIcon(loc));
   });
 }
 
@@ -301,7 +322,7 @@ async function openHistory() {
     return;
   }
 
-  const byId = new Map(LOCATIONS.map(l => [l.id, l]));
+  const byId = LOC_BY_ID;
   const rows = (await res.json()).filter(r => byId.has(r.location_id));
 
   historyList.textContent = '';
@@ -331,7 +352,7 @@ async function openHistory() {
     const item = document.createElement('button');
     item.className = 'history-item';
     const city = document.createElement('span');
-    city.textContent = loc.city;
+    city.textContent = locName(loc);
     const state = document.createElement('span');
     state.className = 'history-state';
     state.textContent = loc.state;
