@@ -54,6 +54,7 @@
         <div id="user-menu" class="user-menu hidden" role="menu">
           <div id="user-menu-email" class="user-menu-email hidden"></div>
           <button id="menu-history" class="user-menu-item" role="menuitem">Check-in history</button>
+          <button id="menu-badges" class="user-menu-item" role="menuitem">Badges <span id="menu-badges-count" class="menu-count"></span></button>
           <a href="/auth/logout" class="user-menu-item" role="menuitem">Sign out</a>
         </div>
       </div>
@@ -84,6 +85,19 @@
     </div>
   </div>
 
+  <!-- ── Badges ─────────────────────────────────────────────────────────── -->
+  <div id="badges-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="badges-title">
+    <div class="history-card">
+      <div class="history-header">
+        <h2 id="badges-title">Badges</h2>
+        <button id="badges-close" aria-label="Close">✕</button>
+      </div>
+      <div id="badges-summary" class="history-summary"></div>
+      <div id="badges-list" class="badges-list"></div>
+    </div>
+  </div>
+  <div id="badge-toast" class="badge-toast hidden" role="status"></div>
+
   <!-- ── Suggest an edit ────────────────────────────────────────────────── -->
   <div id="suggest-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="suggest-title">
     <form id="suggest-form" class="history-card">
@@ -111,6 +125,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="locations.js"></script>
+  <script src="badges.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

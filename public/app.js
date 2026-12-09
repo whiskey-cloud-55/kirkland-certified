@@ -78,6 +78,7 @@ window.toggleVisited = async function (id) {
     visited.add(id);
   }
   updateProgress();
+  announceNewBadges();
 
   const loc = LOCATIONS.find(l => l.id === id);
   const marker = markers[id];
@@ -379,12 +380,90 @@ document.addEventListener('keydown', e => {
     setMenuOpen(false);
     closeHistory();
     closeSuggest();
+    closeBadges();
   }
 });
 document.getElementById('menu-history').addEventListener('click', openHistory);
 document.getElementById('history-close').addEventListener('click', closeHistory);
 historyOverlay.addEventListener('click', e => {
   if (e.target === historyOverlay) closeHistory();
+});
+
+// ── Badges ────────────────────────────────────────────────────────────────────
+const badgesOverlay = document.getElementById('badges-overlay');
+const badgesList = document.getElementById('badges-list');
+const badgeToast = document.getElementById('badge-toast');
+let knownBadges = null; // ids earned so far; null until check-ins have loaded
+let toastTimer;
+
+function earnedBadgeIds() {
+  return new Set(computeBadges(visited, LOCATIONS).badges.filter(b => b.earned).map(b => b.id));
+}
+
+function updateBadgeCount() {
+  const { badges } = computeBadges(visited, LOCATIONS);
+  const n = badges.filter(b => b.earned).length;
+  document.getElementById('menu-badges-count').textContent = n ? String(n) : '';
+}
+
+function announceNewBadges() {
+  if (knownBadges === null) return;
+  const { badges } = computeBadges(visited, LOCATIONS);
+  const fresh = badges.filter(b => b.earned && !knownBadges.has(b.id));
+  knownBadges = new Set(badges.filter(b => b.earned).map(b => b.id));
+  updateBadgeCount();
+  if (!fresh.length) return;
+  badgeToast.textContent = '';
+  const title = document.createElement('strong');
+  title.textContent = fresh.length === 1 ? 'Badge earned!' : `${fresh.length} badges earned!`;
+  badgeToast.append(title, ' ', fresh.map(b => `${b.icon} ${b.name}`).join('  '));
+  badgeToast.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => badgeToast.classList.add('hidden'), 4500);
+}
+
+function openBadges() {
+  setMenuOpen(false);
+  const { badges, statesCompleted, totalStates } = computeBadges(visited, LOCATIONS);
+  const earned = badges.filter(b => b.earned);
+  document.getElementById('badges-summary').textContent =
+    `${earned.length} of ${badges.length} earned \u00b7 ${statesCompleted} of ${totalStates} states completed`;
+
+  badgesList.textContent = '';
+  const groups = [...new Set(badges.map(b => b.group))];
+  for (const group of groups) {
+    const heading = document.createElement('div');
+    heading.className = 'history-day';
+    heading.textContent = group;
+    const grid = document.createElement('div');
+    grid.className = 'badge-grid';
+    for (const b of badges.filter(x => x.group === group)) {
+      const tile = document.createElement('div');
+      tile.className = `badge ${b.earned ? 'earned' : 'locked'}`;
+      const icon = document.createElement('div');
+      icon.className = 'badge-icon';
+      icon.textContent = b.icon;
+      const name = document.createElement('div');
+      name.className = 'badge-name';
+      name.textContent = b.name;
+      const desc = document.createElement('div');
+      desc.className = 'badge-desc';
+      desc.textContent = b.earned ? b.desc : `${b.have}/${b.need} \u00b7 ${b.desc}`;
+      tile.append(icon, name, desc);
+      grid.appendChild(tile);
+    }
+    badgesList.append(heading, grid);
+  }
+  badgesOverlay.classList.remove('hidden');
+}
+
+function closeBadges() {
+  badgesOverlay.classList.add('hidden');
+}
+document.getElementById('menu-badges').addEventListener('click', openBadges);
+document.getElementById('badges-close').addEventListener('click', closeBadges);
+badgesOverlay.addEventListener('click', e => {
+  if (e.target === badgesOverlay) closeBadges();
 });
 
 // ── Suggest an edit ───────────────────────────────────────────────────────────
@@ -472,6 +551,8 @@ async function init() {
   updateProgress();
   refreshMarkers();
   buildSidebar();
+  knownBadges = earnedBadgeIds();
+  updateBadgeCount();
   locateUser();
 }
 
