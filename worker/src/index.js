@@ -111,12 +111,19 @@ export default {
     try {
       if (path === '/auth/login')    return handleLogin(request, env);
       if (path === '/auth/logout')   return handleLogout();
-      if (path === '/auth/callback') return handleCallback(request, env, createSession, setSessionCookie);
-      if (path === '/api/me')        return handleMe(request, env);
-      if (path === '/api/checkins')  return handleCheckins(request, env);
+      if (path === '/auth/callback') {
+        try {
+          return await handleCallback(request, env, createSession, setSessionCookie);
+        } catch (err) {
+          console.error(err);
+          return new Response(`Sign-in failed: ${err.message}`, { status: 500 });
+        }
+      }
+      if (path === '/api/me')        return await handleMe(request, env);
+      if (path === '/api/checkins')  return await handleCheckins(request, env);
 
       const checkinMatch = path.match(/^\/api\/checkins\/(\d+)$/);
-      if (checkinMatch) return handleCheckinToggle(request, env, checkinMatch[1]);
+      if (checkinMatch) return await handleCheckinToggle(request, env, checkinMatch[1]);
 
     } catch (err) {
       console.error(err);
