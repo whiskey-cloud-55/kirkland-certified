@@ -44,6 +44,7 @@ function makePopupContent(loc) {
               onclick="toggleVisited(${loc.id})">
         ${isV ? '✓ Mark as Not Visited' : 'Mark as Visited'}
       </button>
+      <button class="popup-suggest" onclick="openSuggest(${loc.id})">Suggest an edit</button>
     </div>`;
 }
 
@@ -377,12 +378,74 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     setMenuOpen(false);
     closeHistory();
+    closeSuggest();
   }
 });
 document.getElementById('menu-history').addEventListener('click', openHistory);
 document.getElementById('history-close').addEventListener('click', closeHistory);
 historyOverlay.addEventListener('click', e => {
   if (e.target === historyOverlay) closeHistory();
+});
+
+// ── Suggest an edit ───────────────────────────────────────────────────────────
+const suggestOverlay = document.getElementById('suggest-overlay');
+const suggestForm = document.getElementById('suggest-form');
+const suggestStatus = document.getElementById('suggest-status');
+let suggestLocId = null;
+
+window.openSuggest = function (id) {
+  const loc = LOC_BY_ID.get(id);
+  if (!loc) return;
+  suggestLocId = id;
+  suggestForm.reset();
+  suggestStatus.textContent = '';
+  suggestStatus.className = 'suggest-status';
+  document.getElementById('suggest-submit').disabled = false;
+  document.getElementById('suggest-location').textContent = locName(loc) + (loc.address ? ` \u2014 ${loc.address}` : '');
+  map.closePopup();
+  suggestOverlay.classList.remove('hidden');
+  document.getElementById('suggest-message').focus();
+};
+
+function closeSuggest() {
+  suggestOverlay.classList.add('hidden');
+}
+
+suggestForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const loc = LOC_BY_ID.get(suggestLocId);
+  const submit = document.getElementById('suggest-submit');
+  submit.disabled = true;
+  suggestStatus.className = 'suggest-status';
+  suggestStatus.textContent = 'Sending\u2026';
+  try {
+    const res = await fetch('/api/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        location_id: suggestLocId,
+        location_name: loc ? locName(loc) : '',
+        kind: document.getElementById('suggest-kind').value,
+        message: document.getElementById('suggest-message').value,
+      }),
+    });
+    if (res.ok) {
+      suggestStatus.className = 'suggest-status ok';
+      suggestStatus.textContent = 'Thanks! Your suggestion was sent.';
+      setTimeout(closeSuggest, 1200);
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Something went wrong');
+  } catch (err) {
+    suggestStatus.className = 'suggest-status err';
+    suggestStatus.textContent = err.message;
+    submit.disabled = false;
+  }
+});
+document.getElementById('suggest-close').addEventListener('click', closeSuggest);
+suggestOverlay.addEventListener('click', e => {
+  if (e.target === suggestOverlay) closeSuggest();
 });
 
 // ── Bootstrap: check auth then load checkins ──────────────────────────────────

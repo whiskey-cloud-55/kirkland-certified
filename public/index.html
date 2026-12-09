@@ -84,6 +84,31 @@
     </div>
   </div>
 
+  <!-- ── Suggest an edit ────────────────────────────────────────────────── -->
+  <div id="suggest-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="suggest-title">
+    <form id="suggest-form" class="history-card">
+      <div class="history-header">
+        <h2 id="suggest-title">Suggest an edit</h2>
+        <button type="button" id="suggest-close" aria-label="Close">✕</button>
+      </div>
+      <div class="suggest-body">
+        <div id="suggest-location" class="suggest-location"></div>
+        <label for="suggest-kind">What needs fixing?</label>
+        <select id="suggest-kind">
+          <option value="name">Name is wrong</option>
+          <option value="location">Pin is in the wrong place</option>
+          <option value="address">Address or city is wrong</option>
+          <option value="closed">Closed, moved, or doesn't exist</option>
+          <option value="other">Something else</option>
+        </select>
+        <label for="suggest-message">Details</label>
+        <textarea id="suggest-message" maxlength="500" rows="4" placeholder="What should it say instead?" required></textarea>
+        <div id="suggest-status" class="suggest-status" role="status"></div>
+        <button type="submit" id="suggest-submit" class="popup-btn mark-visited">Send suggestion</button>
+      </div>
+    </form>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="locations.js"></script>
   <script src="app.js"></script>

@@ -112,6 +112,56 @@ async function handleCheckinToggle(request, env, locationId) {
   return json({ error: 'Method not allowed' }, 405);
 }
 
+const SUGGESTION_KINDS = ['name', 'location', 'address', 'closed', 'other'];
+const SUGGESTIONS_PER_DAY = 10;
+let suggestionsReady = false;
+
+async function handleSuggestion(request, env) {
+  const userId = await requireAuth(request, env);
+  if (!userId) return json({ error: 'Unauthorized' }, 401);
+  if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'Invalid request' }, 400); }
+
+  const locationId = parseInt(body.location_id, 10);
+  const kind = String(body.kind || '');
+  const message = String(body.message || '').trim().slice(0, 500);
+  const locationName = String(body.location_name || '').trim().slice(0, 120);
+  if (!locationId || locationId < 1 || locationId > 5000) return json({ error: 'Invalid location' }, 400);
+  if (!SUGGESTION_KINDS.includes(kind)) return json({ error: 'Invalid type' }, 400);
+  if (message.length < 3) return json({ error: 'Please describe the fix' }, 400);
+
+  // Created on first use so no manual schema migration is needed.
+  if (!suggestionsReady) {
+    await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS suggestions (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         user_id INTEGER NOT NULL,
+         location_id INTEGER NOT NULL,
+         location_name TEXT,
+         kind TEXT NOT NULL,
+         message TEXT NOT NULL,
+         created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+         status TEXT NOT NULL DEFAULT 'open'
+       )`
+    ).run();
+    suggestionsReady = true;
+  }
+
+  const recent = await env.DB
+    .prepare('SELECT COUNT(*) AS n FROM suggestions WHERE user_id = ? AND created_at > unixepoch() - 86400')
+    .bind(userId)
+    .first();
+  if (recent.n >= SUGGESTIONS_PER_DAY) return json({ error: 'Daily suggestion limit reached' }, 429);
+
+  await env.DB
+    .prepare('INSERT INTO suggestions (user_id, location_id, location_name, kind, message) VALUES (?, ?, ?, ?, ?)')
+    .bind(userId, locationId, locationName, kind, message)
+    .run();
+  return json({ ok: true });
+}
+
 // ── Main fetch handler ─────────────────────────────────────────────────────────
 
 export default {
@@ -133,6 +183,7 @@ export default {
       if (path === '/api/me')        return await handleMe(request, env);
       if (path === '/api/checkins')  return await handleCheckins(request, env);
       if (path === '/api/history')   return await handleHistory(request, env);
+      if (path === '/api/suggestions') return await handleSuggestion(request, env);
 
       const checkinMatch = path.match(/^\/api\/checkins\/(\d+)$/);
       if (checkinMatch) return await handleCheckinToggle(request, env, checkinMatch[1]);
