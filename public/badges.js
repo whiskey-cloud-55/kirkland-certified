@@ -58,8 +58,14 @@ function computeBadges(visited, locations) {
   });
   if (warehouses.length) {
     badges.push({
-      id: 'completionist', group: 'Special', icon: '💎', name: 'Completionist', need: warehouses.length,
+      id: 'kirkland-certified', group: 'Special', icon: '💎', name: 'Kirkland Certified', need: warehouses.length,
       have: visitedWarehouses.length, desc: 'Visit every warehouse', earned: visitedWarehouses.length >= warehouses.length,
+    });
+  }
+  if (gas.length) {
+    badges.push({
+      id: 'pump-master', group: 'Special', icon: '🛢️', name: 'Pump Master', need: gas.length,
+      have: visitedGas.length, desc: 'Visit every gas station', earned: visitedGas.length >= gas.length,
     });
   }
 
