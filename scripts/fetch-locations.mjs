@@ -33,6 +33,16 @@ const STATES = {
   WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 };
 
+// Warehouses whose OSM entry has no addr:city and the Census lookup missed. Key: "lat,lng"; matched within ~200 m.
+const CITY_OVERRIDES = {
+  '34.754,-86.753': 'Huntsville',
+  '39.124,-121.573': 'Yuba City',
+  '19.685,-156.017': 'Kailua-Kona',
+  '20.887,-156.451': 'Kahului',
+  '21.284,-157.710': 'Honolulu',
+  '30.448,-90.132': 'Covington',
+};
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function queryState(code) {
@@ -96,6 +106,13 @@ for (const code of Object.keys(STATES)) {
     if (found.some(f => Math.abs(f.lat - lat) < 0.002 && Math.abs(f.lng - lng) < 0.002)) continue;
 
     let city = clean(tags['addr:city']);
+    if (!city) {
+      const hit = Object.entries(CITY_OVERRIDES).find(([k]) => {
+        const [oLat, oLng] = k.split(',').map(Number);
+        return Math.abs(oLat - lat) < 0.002 && Math.abs(oLng - lng) < 0.002;
+      });
+      city = hit ? hit[1] : '';
+    }
     if (!city) {
       city = (await censusPlace(lat, lng)) || '';
       await sleep(300);
