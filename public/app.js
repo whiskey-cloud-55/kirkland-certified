@@ -415,7 +415,7 @@ function announceNewBadges() {
   if (!fresh.length) return;
   badgeToast.textContent = '';
   const title = document.createElement('strong');
-  title.textContent = fresh.length === 1 ? 'Badge earned!' : `${fresh.length} badges earned!`;
+  title.textContent = fresh.length === 1 ? 'Achievement earned!' : `${fresh.length} achievements earned!`;
   badgeToast.append(title, ' ', fresh.map(b => `${b.icon} ${b.name}`).join('  '));
   badgeToast.classList.remove('hidden');
   clearTimeout(toastTimer);
