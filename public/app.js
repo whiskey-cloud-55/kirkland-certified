@@ -222,16 +222,18 @@ function locateUser({ manual = false } = {}) {
     const { latitude: lat, longitude: lng, accuracy } = pos.coords;
     showYou(lat, lng, accuracy);
 
+    if (manual) {
+      map.setView([lat, lng], Math.max(map.getZoom(), 14));
+      return;
+    }
+
     const nearest = LOCATIONS
       .map(loc => ({ loc, km: distanceKm(lat, lng, loc.lat, loc.lng) }))
       .sort((a, b) => a.km - b.km)
       .slice(0, 3);
 
-    if (nearest[0].km > 300) {
-      // Far from every store (e.g. outside the US): show the dot but keep the national view.
-      if (manual) map.setView([lat, lng], 8);
-      return;
-    }
+    // Far from every store (e.g. outside the US): show the dot but keep the national view.
+    if (nearest[0].km > 300) return;
     const bounds = L.latLngBounds([[lat, lng], ...nearest.map(n => [n.loc.lat, n.loc.lng])]);
     map.fitBounds(bounds, { padding: [60, 60], maxZoom: 13 });
   }, err => {
