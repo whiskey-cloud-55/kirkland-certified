@@ -14,6 +14,45 @@ function base64urlDecode(str) {
   return atob(str.replace(/-/g, '+').replace(/_/g, '/'));
 }
 
+// Apple's .p8 keys include optional [0] parameters and [1] public key fields inside
+// the inner ECPrivateKey, which Cloudflare Workers' Web Crypto rejects.
+// This rebuilds a minimal PKCS8 containing only the 32-byte private scalar.
+function normalizeAppleKey(der) {
+  let offset = 0;
+  const readTag = () => der[offset++];
+  const readLength = () => {
+    const b = der[offset++];
+    if (b < 0x80) return b;
+    const n = b & 0x7f;
+    let len = 0;
+    for (let i = 0; i < n; i++) len = (len << 8) | der[offset++];
+    return len;
+  };
+  const skip = n => { offset += n; };
+  const readBytes = n => { const b = der.slice(offset, offset + n); offset += n; return b; };
+
+  readTag(); readLength();                              // outer SEQUENCE
+  readTag(); skip(readLength());                        // version INTEGER
+  readTag(); skip(readLength());                        // AlgorithmIdentifier SEQUENCE
+  readTag(); readLength();                              // OCTET STRING
+  readTag(); readLength();                              // ECPrivateKey SEQUENCE
+  readTag(); skip(readLength());                        // ECPrivateKey version INTEGER
+  readTag(); const dLen = readLength();                 // privateKey OCTET STRING
+  const d = readBytes(dLen);                           // 32-byte private scalar
+
+  // Minimal ECPrivateKey: version + privateKey only (no optional [0]/[1])
+  const ecpk = new Uint8Array([0x30, 0x25, 0x02, 0x01, 0x01, 0x04, 0x20, ...d]);
+  const algId = new Uint8Array([
+    0x30, 0x13,
+    0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01,
+    0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07,
+  ]);
+  const os = new Uint8Array([0x04, ecpk.length, ...ecpk]);
+  const ver = new Uint8Array([0x02, 0x01, 0x00]);
+  const inner = new Uint8Array([...ver, ...algId, ...os]);
+  return new Uint8Array([0x30, inner.length, ...inner]);
+}
+
 // Generate the client_secret JWT Apple requires for token exchange.
 // Signed with ES256 using the .p8 private key.
 async function generateClientSecret(env) {
@@ -22,7 +61,8 @@ async function generateClientSecret(env) {
     .replace('-----END PRIVATE KEY-----', '')
     .replace(/\s/g, '');
 
-  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const rawBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const keyBytes = normalizeAppleKey(rawBytes);
   const cryptoKey = await crypto.subtle.importKey(
     'pkcs8',
     keyBytes,
