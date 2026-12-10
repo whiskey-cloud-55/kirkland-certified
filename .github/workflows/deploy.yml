@@ -21,3 +21,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: '342e0973b0b1253bc8b5c175b2a9b1c5'
           workingDirectory: worker
+          # run_worker_first with a path list needs Wrangler 4.
+          wranglerVersion: '4'

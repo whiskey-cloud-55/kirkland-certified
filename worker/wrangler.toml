@@ -8,6 +8,10 @@ routes           = [{ pattern = "kirklandcertified.com", custom_domain = true }]
 [assets]
 directory = "../public"
 binding   = "ASSETS"
+# Only these paths invoke the Worker (and count toward the daily request limit).
+# Everything else, including bot probes like /wp-login.php or /.env, is answered
+# by the static asset server, which is free and unmetered.
+run_worker_first = ["/api/*", "/auth/*"]
 
 [vars]
 APPLE_SERVICE_ID = "com.rasure.kirklandsignature.web"
