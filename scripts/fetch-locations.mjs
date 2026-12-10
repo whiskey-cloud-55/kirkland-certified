@@ -19,7 +19,7 @@ const OUT_FILE = flag('out') ? resolve(flag('out')) : OUT;
 const PARTIAL = CACHE_ONLY || Boolean(ONLY_STATES);
 // Per-state results are cached so an interrupted run can resume. Pass --fresh to ignore the cache.
 const CACHE_DIR = fileURLToPath(new URL('../.cache/locations/', import.meta.url));
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const FRESH = process.argv.includes('--fresh');
 // Be polite to the free Overpass servers: pause between states. Override with STATE_DELAY_MS.
 const STATE_DELAY_MS = Number(process.env.STATE_DELAY_MS) || 20000;
