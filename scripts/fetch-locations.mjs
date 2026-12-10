@@ -105,13 +105,26 @@ out center tags;`;
     try {
       const res = await fetch(endpoint, { method: 'POST', headers: HEADERS, body: `data=${encodeURIComponent(q)}` });
       if (res.ok) {
-        const json = await res.json();
-        if (Array.isArray(json.elements)) {
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        if (!json) {
+          // Overpass reports overload/timeouts as an XML or HTML page; keep its message.
+          const msg = (text.match(/<remark>([\s\S]*?)<\/remark>/) || text.match(/<p>([\s\S]*?)<\/p>/) || [, text])[1];
+          errors.push(`${endpoint}: ${clean(msg.replace(/<[^>]+>/g, ' ')).slice(0, 160)}`);
+        } else if (Array.isArray(json.elements)) {
+          if (json.remark && /error|timed out/i.test(json.remark)) {
+            errors.push(`${endpoint}: ${clean(json.remark).slice(0, 160)}`);
+            process.stdout.write(`(retry ${attempt}) `);
+            await sleep(waitMs);
+            continue;
+          }
           mkdirSync(CACHE_DIR, { recursive: true });
           writeFileSync(cacheFile, JSON.stringify(json.elements));
           return json.elements;
+        } else {
+          errors.push(`${endpoint}: unexpected response`);
         }
-        errors.push(`${endpoint}: unexpected response`);
       } else {
         errors.push(`${endpoint}: HTTP ${res.status}`);
         const retryAfter = Number(res.headers.get('retry-after'));
@@ -153,6 +166,7 @@ const shortStreet = street => clean(street).split(' ').map(w => ABBR[w] || w).jo
 
 const all = [];
 const warnings = [];
+const failedStates = [];
 
 for (const code of ONLY_STATES || Object.keys(STATES)) {
   if (!STATES[code]) {
@@ -160,7 +174,14 @@ for (const code of ONLY_STATES || Object.keys(STATES)) {
     process.exit(1);
   }
   process.stdout.write(`${code} ... `);
-  const elements = await queryState(code);
+  let elements;
+  try {
+    elements = await queryState(code);
+  } catch (err) {
+    console.log('FAILED');
+    failedStates.push({ code, message: err.message });
+    continue;
+  }
   if (!elements) {
     console.log('not cached, skipped');
     continue;
@@ -258,6 +279,14 @@ for (const code of ONLY_STATES || Object.keys(STATES)) {
   console.log(`${found.length}`);
   all.push(...found);
   if (!lastWasCached && !CACHE_ONLY) await sleep(STATE_DELAY_MS);
+}
+
+if (failedStates.length) {
+  console.error(`\n${failedStates.length} state(s) could not be fetched:`);
+  failedStates.forEach(f => console.error(`\n${f.message}`));
+  console.error(`\nNothing was written. Every other state is saved, so run the same command again later ` +
+    `and it will only retry: ${failedStates.map(f => f.code).join(', ')}`);
+  process.exit(1);
 }
 
 // Apply manual corrections. Each one targets the closest entry (of the same type, if given)
