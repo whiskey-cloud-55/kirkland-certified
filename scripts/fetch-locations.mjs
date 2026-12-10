@@ -110,7 +110,8 @@ out center tags;`;
         try { json = JSON.parse(text); } catch {}
         if (!json) {
           // Overpass reports overload/timeouts as an XML or HTML page; keep its message.
-          const msg = (text.match(/<remark>([\s\S]*?)<\/remark>/) || text.match(/<p>([\s\S]*?)<\/p>/) || [, text])[1];
+          const parts = [...text.matchAll(/<(?:remark|p)>([\s\S]*?)<\/(?:remark|p)>/g)].map(m => m[1]);
+          const msg = parts.find(x => /error|timeout|timed out|busy|rate/i.test(x)) || parts.at(-1) || text;
           errors.push(`${endpoint}: ${clean(msg.replace(/<[^>]+>/g, ' ')).slice(0, 160)}`);
         } else if (Array.isArray(json.elements)) {
           if (json.remark && /error|timed out/i.test(json.remark)) {
