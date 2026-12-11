@@ -13,7 +13,10 @@ const map = L.map('map', {
   center: [38.5, -96],
   zoom: 4,
   zoomControl: true,
+  attributionControl: false,
 });
+// Bottom-left so the location list (right side on desktop) never covers it.
+L.control.attribution({ position: 'bottomleft' }).addTo(map);
 
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
   attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors',
@@ -21,15 +24,30 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_L
   maxZoom: 18,
 }).addTo(map);
 
+// ── Type icons ────────────────────────────────────────────────────────────────
+// Fuel pump for gas stations, warehouse building otherwise. Used in the list and on the map.
+const PUMP_PATHS = '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16"/><path d="M3 21h12"/><path d="M7 7h4"/><path d="M14 9h2.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8l-3-3"/>';
+const WAREHOUSE_PATHS = '<path d="M3 21V9l9-5 9 5v12"/><path d="M3 21h18"/><path d="M8 21v-7h8v7"/><path d="M8 17.5h8"/>';
+const typePaths = loc => (isGas(loc) ? PUMP_PATHS : WAREHOUSE_PATHS);
+const svgAttrs = (size, extra = '') => `viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}`;
+
+// List icon (coloured via CSS).
+const typeIcon = loc =>
+  `<svg class="loc-icon ${isGas(loc) ? 'loc-icon-gas' : 'loc-icon-warehouse'}" ${svgAttrs(16, 'stroke="currentColor" stroke-width="2"')}><title>${typeLabel(loc)}</title>${typePaths(loc)}</svg>`;
+
+// Map marker glyph: a white halo underneath keeps the icon legible on any map tile.
+const markerGlyph = loc =>
+  `<svg ${svgAttrs(24)}><g class="marker-halo" stroke="#fff" stroke-width="5.5">${typePaths(loc)}</g><g class="marker-glyph" stroke="currentColor" stroke-width="2.6">${typePaths(loc)}</g></svg>`;
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function makeIcon(loc) {
   const state = visited.has(loc.id) ? 'visited' : 'unvisited';
   return L.divIcon({
     className: '',
-    html: `<div class="marker-dot ${isGas(loc) ? 'marker-gas' : ''} ${state}"></div>`,
-    iconSize: [12, 12],
-    iconAnchor: [6, 6],
-    popupAnchor: [0, -10],
+    html: `<div class="marker-dot ${isGas(loc) ? 'marker-gas' : 'marker-warehouse'} ${state}">${markerGlyph(loc)}</div>`,
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    popupAnchor: [0, -14],
   });
 }
 
@@ -156,10 +174,11 @@ function buildSidebar() {
       item.id = `sidebar-item-${loc.id}`;
       item.innerHTML = `
         <div class="location-check">${visited.has(loc.id) ? '✓' : ''}</div>
-        <span>${esc(locName(loc))}</span>${isGas(loc) ? '<span class="loc-badge">Gas</span>' : ''}`;
+        ${typeIcon(loc)}<span>${esc(locName(loc))}</span>`;
+      // Tapping a row only takes you there; checking in happens from the popup.
       item.addEventListener('click', () => {
-        window.toggleVisited(loc.id);
-        map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 10));
+        if (window.matchMedia('(max-width: 600px)').matches) sidebar.classList.add('hidden');
+        map.setView([loc.lat, loc.lng], Math.max(map.getZoom(), 15));
         markers[loc.id]?.openPopup();
       });
       locList.appendChild(item);
