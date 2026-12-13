@@ -21,6 +21,7 @@
         </svg>
         Sign in with Apple
       </a>
+      <p class="login-note">A just-for-fun project, not affiliated with Costco. <button type="button" class="link-btn" data-open-about>About &amp; privacy</button></p>
     </div>
   </div>
 
@@ -63,6 +64,8 @@
           <button id="menu-leaderboard" class="user-menu-item" role="menuitem">Leaderboard</button>
           <button id="menu-history" class="user-menu-item" role="menuitem">Check-in history</button>
           <button id="menu-badges" class="user-menu-item" role="menuitem">Achievements <span id="menu-badges-count" class="menu-count"></span></button>
+          <button id="menu-about" class="user-menu-item" role="menuitem" data-open-about>About &amp; privacy</button>
+          <button id="menu-delete" class="user-menu-item danger" role="menuitem">Delete my data</button>
           <a href="/auth/logout" class="user-menu-item" role="menuitem">Sign out</a>
         </div>
       </div>
@@ -105,6 +108,46 @@
     </div>
   </div>
   <div id="badge-toast" class="badge-toast hidden" role="status"></div>
+
+  <!-- ── About & privacy ────────────────────────────────────────────────── -->
+  <div id="about-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="about-title">
+    <div class="history-card">
+      <div class="history-header">
+        <h2 id="about-title">About Kirkland Certified</h2>
+        <button id="about-close" aria-label="Close">✕</button>
+      </div>
+      <div class="about-body">
+        <h3>Not affiliated with Costco</h3>
+        <p>Kirkland Certified is an independent, just-for-fun hobby project. It is not affiliated with, endorsed by, or sponsored by Costco Wholesale Corporation. Costco and Kirkland Signature are trademarks of their respective owners, used here only to describe what the map shows. It's free, has no ads, and I don't plan to make any money from it.</p>
+
+        <h3>Your information</h3>
+        <p>I don't want your data and only keep what's needed to make the app work:</p>
+        <ul>
+          <li>Your Sign in with Apple ID and the email Apple gives the app (possibly Apple's private relay address). Your email is never shown to anyone.</li>
+          <li>Your check-ins, and any location corrections you send.</li>
+          <li>A display name, only if you choose one. Other signed-in members can see it on the leaderboard.</li>
+        </ul>
+        <p>It's never sold or shared, and there are no ads or tracking scripts. Your device's location, if you allow it, stays in your browser. As with any website, Cloudflare, Esri (map tiles), unpkg and Apple can see your IP address.</p>
+        <p>You can erase all of it at any time with <strong>Delete my data</strong> in the account menu.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Delete my data ─────────────────────────────────────────────────── -->
+  <div id="delete-overlay" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-desc">
+    <div class="history-card">
+      <div class="history-header">
+        <h2 id="delete-title">Delete my data?</h2>
+        <button id="delete-close" aria-label="Close">✕</button>
+      </div>
+      <div class="suggest-body">
+        <p id="delete-desc" class="delete-desc">This permanently erases your account, all of your check-ins, your display name and any corrections you sent. You'll be signed out, and it can't be undone.</p>
+        <div id="delete-status" class="suggest-status" role="status"></div>
+        <button type="button" id="delete-confirm" class="popup-btn danger-btn">Yes, delete everything</button>
+        <button type="button" id="delete-cancel" class="popup-btn cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ── Leaderboard ────────────────────────────────────────────────────── -->
   <div id="leaderboard-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">

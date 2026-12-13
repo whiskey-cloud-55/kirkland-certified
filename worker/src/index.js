@@ -203,10 +203,48 @@ async function handleCheckinToggle(request, env, locationId) {
   return json({ error: 'Method not allowed' }, 405);
 }
 
+let suggestionsReady = false;
+// Created on first use so no manual schema migration is needed.
+async function ensureSuggestions(env) {
+  if (suggestionsReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS suggestions (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       user_id INTEGER NOT NULL,
+       location_id INTEGER NOT NULL,
+       location_name TEXT,
+       kind TEXT NOT NULL,
+       message TEXT NOT NULL,
+       created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+       status TEXT NOT NULL DEFAULT 'open'
+     )`
+  ).run();
+  suggestionsReady = true;
+}
+
+// Erase everything tied to the signed-in user, then sign them out.
+async function handleAccountDelete(request, env) {
+  const userId = await requireAuth(request, env);
+  if (!userId) return json({ error: 'Unauthorized' }, 401);
+  if (request.method !== 'DELETE') return json({ error: 'Method not allowed' }, 405);
+
+  await ensureProfiles(env);
+  await ensureSuggestions(env);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM suggestions WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM checkins WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM profiles WHERE user_id = ?').bind(userId),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId),
+  ]);
+
+  return new Response(JSON.stringify({ ok: true }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', 'Set-Cookie': clearSessionCookie() },
+  });
+}
+
 const SUGGESTION_KINDS = ['name', 'location', 'address', 'closed', 'other'];
 const SUGGESTIONS_PER_DAY = 10;
-let suggestionsReady = false;
-
 async function handleSuggestion(request, env) {
   const userId = await requireAuth(request, env);
   if (!userId) return json({ error: 'Unauthorized' }, 401);
@@ -223,22 +261,7 @@ async function handleSuggestion(request, env) {
   if (!SUGGESTION_KINDS.includes(kind)) return json({ error: 'Invalid type' }, 400);
   if (message.length < 3) return json({ error: 'Please describe the fix' }, 400);
 
-  // Created on first use so no manual schema migration is needed.
-  if (!suggestionsReady) {
-    await env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS suggestions (
-         id INTEGER PRIMARY KEY AUTOINCREMENT,
-         user_id INTEGER NOT NULL,
-         location_id INTEGER NOT NULL,
-         location_name TEXT,
-         kind TEXT NOT NULL,
-         message TEXT NOT NULL,
-         created_at INTEGER NOT NULL DEFAULT (unixepoch()),
-         status TEXT NOT NULL DEFAULT 'open'
-       )`
-    ).run();
-    suggestionsReady = true;
-  }
+  await ensureSuggestions(env);
 
   const recent = await env.DB
     .prepare('SELECT COUNT(*) AS n FROM suggestions WHERE user_id = ? AND created_at > unixepoch() - 86400')
@@ -274,6 +297,7 @@ export default {
       if (path === '/api/me')        return await handleMe(request, env);
       if (path === '/api/checkins')  return await handleCheckins(request, env);
       if (path === '/api/history')   return await handleHistory(request, env);
+      if (path === '/api/account')   return await handleAccountDelete(request, env);
       if (path === '/api/profile')   return await handleProfile(request, env);
       if (path === '/api/leaderboard') return await handleLeaderboard(request, env);
       if (path === '/api/suggestions') return await handleSuggestion(request, env);

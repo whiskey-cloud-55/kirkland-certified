@@ -402,6 +402,8 @@ document.addEventListener('keydown', e => {
     closeBadges();
     closeLeaderboard();
     closeName();
+    closeAbout();
+    closeDelete();
   }
 });
 document.getElementById('menu-history').addEventListener('click', openHistory);
@@ -552,6 +554,64 @@ suggestForm.addEventListener('submit', async e => {
 document.getElementById('suggest-close').addEventListener('click', closeSuggest);
 suggestOverlay.addEventListener('click', e => {
   if (e.target === suggestOverlay) closeSuggest();
+});
+
+// ── About & privacy ───────────────────────────────────────────────────────────
+const aboutOverlay = document.getElementById('about-overlay');
+function openAbout() {
+  setMenuOpen(false);
+  aboutOverlay.classList.remove('hidden');
+  aboutOverlay.querySelector('.about-body').scrollTop = 0;
+}
+function closeAbout() {
+  aboutOverlay.classList.add('hidden');
+}
+document.querySelectorAll('[data-open-about]').forEach(el => el.addEventListener('click', openAbout));
+document.getElementById('about-close').addEventListener('click', closeAbout);
+aboutOverlay.addEventListener('click', e => {
+  if (e.target === aboutOverlay) closeAbout();
+});
+
+// ── Delete my data ────────────────────────────────────────────────────────────
+const deleteOverlay = document.getElementById('delete-overlay');
+const deleteStatus = document.getElementById('delete-status');
+const deleteConfirm = document.getElementById('delete-confirm');
+
+function openDelete() {
+  setMenuOpen(false);
+  deleteStatus.textContent = '';
+  deleteStatus.className = 'suggest-status';
+  deleteConfirm.disabled = false;
+  deleteOverlay.classList.remove('hidden');
+  document.getElementById('delete-cancel').focus();
+}
+function closeDelete() {
+  deleteOverlay.classList.add('hidden');
+}
+
+deleteConfirm.addEventListener('click', async () => {
+  deleteConfirm.disabled = true;
+  deleteStatus.className = 'suggest-status';
+  deleteStatus.textContent = 'Deleting\u2026';
+  try {
+    const res = await fetch('/api/account', { method: 'DELETE' });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Something went wrong');
+    }
+    // Signed out and wiped: back to the sign-in screen.
+    window.location.replace('/');
+  } catch (err) {
+    deleteStatus.className = 'suggest-status err';
+    deleteStatus.textContent = err.message;
+    deleteConfirm.disabled = false;
+  }
+});
+document.getElementById('menu-delete').addEventListener('click', openDelete);
+document.getElementById('delete-cancel').addEventListener('click', closeDelete);
+document.getElementById('delete-close').addEventListener('click', closeDelete);
+deleteOverlay.addEventListener('click', e => {
+  if (e.target === deleteOverlay) closeDelete();
 });
 
 // ── Name & leaderboard ────────────────────────────────────────────────────────
