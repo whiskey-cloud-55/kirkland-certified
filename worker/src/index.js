@@ -47,17 +47,108 @@ function handleLogout() {
   });
 }
 
+// Created on first use so no manual schema migration is needed.
+let profilesReady = false;
+async function ensureProfiles(env) {
+  if (profilesReady) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS profiles (
+       user_id      INTEGER PRIMARY KEY,
+       display_name TEXT NOT NULL,
+       updated_at   INTEGER NOT NULL DEFAULT (unixepoch()),
+       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+     )`
+  ).run();
+  profilesReady = true;
+}
+
 async function handleMe(request, env) {
   const userId = await requireAuth(request, env);
   if (!userId) return json({ error: 'Unauthorized' }, 401);
 
+  await ensureProfiles(env);
   const user = await env.DB
-    .prepare('SELECT id, email FROM users WHERE id = ?')
+    .prepare(
+      `SELECT u.id, u.email, p.display_name AS name
+         FROM users u LEFT JOIN profiles p ON p.user_id = u.id
+        WHERE u.id = ?`
+    )
     .bind(userId)
     .first();
 
   if (!user) return json({ error: 'User not found' }, 404);
   return json(user);
+}
+
+const NAME_MIN = 2;
+const NAME_MAX = 24;
+
+// Tidy a display name: collapse whitespace, drop control/invisible characters.
+function cleanName(raw) {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function handleProfile(request, env) {
+  const userId = await requireAuth(request, env);
+  if (!userId) return json({ error: 'Unauthorized' }, 401);
+  if (request.method !== 'PUT' && request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'Invalid request' }, 400); }
+
+  const name = cleanName(body.name);
+  if ([...name].length < NAME_MIN) return json({ error: `Name must be at least ${NAME_MIN} characters` }, 400);
+  if ([...name].length > NAME_MAX) return json({ error: `Name must be ${NAME_MAX} characters or fewer` }, 400);
+
+  await ensureProfiles(env);
+  await env.DB
+    .prepare(
+      `INSERT INTO profiles (user_id, display_name) VALUES (?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name, updated_at = unixepoch()`
+    )
+    .bind(userId, name)
+    .run();
+  return json({ ok: true, name });
+}
+
+const LEADERBOARD_SIZE = 50;
+
+// Only members who chose a name appear; nobody is listed under an email or Apple ID.
+async function handleLeaderboard(request, env) {
+  const userId = await requireAuth(request, env);
+  if (!userId) return json({ error: 'Unauthorized' }, 401);
+
+  await ensureProfiles(env);
+  const { results } = await env.DB
+    .prepare(
+      `SELECT p.user_id AS user_id, p.display_name AS name, COUNT(c.location_id) AS total
+         FROM profiles p JOIN checkins c ON c.user_id = p.user_id
+        GROUP BY p.user_id
+        ORDER BY total DESC, MIN(c.created_at) ASC, p.user_id ASC`
+    )
+    .all();
+
+  // Ties share a rank (1, 2, 2, 4 ...).
+  let rank = 0;
+  let prev = null;
+  const ranked = results.map((r, i) => {
+    if (r.total !== prev) { rank = i + 1; prev = r.total; }
+    return { rank, name: r.name, total: r.total, me: String(r.user_id) === String(userId) };
+  });
+
+  const me = await env.DB
+    .prepare('SELECT display_name AS name FROM profiles WHERE user_id = ?')
+    .bind(userId)
+    .first();
+
+  return json({
+    entries: ranked.slice(0, LEADERBOARD_SIZE),
+    memberCount: ranked.length,
+    me: me ? { name: me.name, rank: ranked.find(r => r.me)?.rank ?? null } : null,
+  });
 }
 
 async function handleCheckins(request, env) {
@@ -183,6 +274,8 @@ export default {
       if (path === '/api/me')        return await handleMe(request, env);
       if (path === '/api/checkins')  return await handleCheckins(request, env);
       if (path === '/api/history')   return await handleHistory(request, env);
+      if (path === '/api/profile')   return await handleProfile(request, env);
+      if (path === '/api/leaderboard') return await handleLeaderboard(request, env);
       if (path === '/api/suggestions') return await handleSuggestion(request, env);
 
       const checkinMatch = path.match(/^\/api\/checkins\/(\d+)$/);

@@ -44,6 +44,11 @@
       </div>
     </div>
     <div class="header-right">
+      <button id="leaderboard-btn" class="user-btn" aria-label="Leaderboard" title="Leaderboard">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4v2a3 3 0 0 0 3 3"/><path d="M17 5h3v2a3 3 0 0 1-3 3"/>
+        </svg>
+      </button>
       <div class="user-menu-wrap">
         <button id="user-menu-btn" class="user-btn" aria-label="Account menu" aria-haspopup="true" aria-expanded="false" title="Account">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -52,7 +57,10 @@
           </svg>
         </button>
         <div id="user-menu" class="user-menu hidden" role="menu">
+          <div id="user-menu-name" class="user-menu-name hidden"></div>
           <div id="user-menu-email" class="user-menu-email hidden"></div>
+          <button id="menu-name" class="user-menu-item" role="menuitem">Change name</button>
+          <button id="menu-leaderboard" class="user-menu-item" role="menuitem">Leaderboard</button>
           <button id="menu-history" class="user-menu-item" role="menuitem">Check-in history</button>
           <button id="menu-badges" class="user-menu-item" role="menuitem">Achievements <span id="menu-badges-count" class="menu-count"></span></button>
           <a href="/auth/logout" class="user-menu-item" role="menuitem">Sign out</a>
@@ -97,6 +105,38 @@
     </div>
   </div>
   <div id="badge-toast" class="badge-toast hidden" role="status"></div>
+
+  <!-- ── Leaderboard ────────────────────────────────────────────────────── -->
+  <div id="leaderboard-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboard-title">
+    <div class="history-card">
+      <div class="history-header">
+        <h2 id="leaderboard-title">Leaderboard</h2>
+        <button id="leaderboard-close" aria-label="Close">✕</button>
+      </div>
+      <div id="leaderboard-summary" class="history-summary"></div>
+      <div id="leaderboard-list" class="leaderboard-list"></div>
+      <div id="leaderboard-join" class="leaderboard-join hidden">
+        <button type="button" id="leaderboard-join-btn" class="popup-btn mark-visited">Choose a name to join</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Change name ────────────────────────────────────────────────────── -->
+  <div id="name-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="name-title">
+    <form id="name-form" class="history-card">
+      <div class="history-header">
+        <h2 id="name-title">Your name</h2>
+        <button type="button" id="name-close" aria-label="Close">✕</button>
+      </div>
+      <div class="suggest-body">
+        <label for="name-input">Shown to other members on the leaderboard</label>
+        <input id="name-input" type="text" maxlength="24" minlength="2" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="e.g. Pump Master Pat" required />
+        <div class="name-hint">2&ndash;24 characters. Your email is never shown.</div>
+        <div id="name-status" class="suggest-status" role="status"></div>
+        <button type="submit" id="name-submit" class="popup-btn mark-visited">Save name</button>
+      </div>
+    </form>
+  </div>
 
   <!-- ── Suggest an edit ────────────────────────────────────────────────── -->
   <div id="suggest-overlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="suggest-title">

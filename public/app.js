@@ -400,6 +400,8 @@ document.addEventListener('keydown', e => {
     closeHistory();
     closeSuggest();
     closeBadges();
+    closeLeaderboard();
+    closeName();
   }
 });
 document.getElementById('menu-history').addEventListener('click', openHistory);
@@ -552,6 +554,151 @@ suggestOverlay.addEventListener('click', e => {
   if (e.target === suggestOverlay) closeSuggest();
 });
 
+// ── Name & leaderboard ────────────────────────────────────────────────────────
+let myName = null;
+
+const nameOverlay = document.getElementById('name-overlay');
+const nameForm = document.getElementById('name-form');
+const nameInput = document.getElementById('name-input');
+const nameStatus = document.getElementById('name-status');
+const leaderboardOverlay = document.getElementById('leaderboard-overlay');
+const leaderboardList = document.getElementById('leaderboard-list');
+const leaderboardSummary = document.getElementById('leaderboard-summary');
+const leaderboardJoin = document.getElementById('leaderboard-join');
+
+function showMyName(name) {
+  myName = name || null;
+  const nameEl = document.getElementById('user-menu-name');
+  nameEl.textContent = myName || '';
+  nameEl.classList.toggle('hidden', !myName);
+  document.getElementById('menu-name').textContent = myName ? 'Change name' : 'Set your name';
+}
+
+let returnToLeaderboard = false;
+
+function openName() {
+  setMenuOpen(false);
+  returnToLeaderboard = !leaderboardOverlay.classList.contains('hidden');
+  closeLeaderboard();
+  nameForm.reset();
+  nameInput.value = myName || '';
+  nameStatus.textContent = '';
+  nameStatus.className = 'suggest-status';
+  document.getElementById('name-submit').disabled = false;
+  nameOverlay.classList.remove('hidden');
+  nameInput.focus();
+  nameInput.select();
+}
+
+function closeName() {
+  nameOverlay.classList.add('hidden');
+  returnToLeaderboard = false;
+}
+
+nameForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  const submit = document.getElementById('name-submit');
+  submit.disabled = true;
+  nameStatus.className = 'suggest-status';
+  nameStatus.textContent = 'Saving\u2026';
+  try {
+    const res = await fetch('/api/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: nameInput.value }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Something went wrong');
+    showMyName(data.name);
+    nameStatus.className = 'suggest-status ok';
+    nameStatus.textContent = 'Saved!';
+    const backToBoard = returnToLeaderboard;
+    setTimeout(() => {
+      closeName();
+      if (backToBoard) openLeaderboard();
+    }, 600);
+  } catch (err) {
+    nameStatus.className = 'suggest-status err';
+    nameStatus.textContent = err.message;
+    submit.disabled = false;
+  }
+});
+document.getElementById('name-close').addEventListener('click', closeName);
+nameOverlay.addEventListener('click', e => {
+  if (e.target === nameOverlay) closeName();
+});
+document.getElementById('menu-name').addEventListener('click', openName);
+
+function closeLeaderboard() {
+  leaderboardOverlay.classList.add('hidden');
+}
+
+async function openLeaderboard() {
+  setMenuOpen(false);
+  leaderboardOverlay.classList.remove('hidden');
+  leaderboardSummary.textContent = '';
+  leaderboardList.textContent = 'Loading\u2026';
+  leaderboardJoin.classList.add('hidden');
+
+  let data;
+  try {
+    const res = await fetch('/api/leaderboard');
+    if (!res.ok) throw new Error();
+    data = await res.json();
+  } catch {
+    leaderboardList.textContent = 'Could not load the leaderboard.';
+    return;
+  }
+
+  leaderboardList.textContent = '';
+  leaderboardSummary.textContent = data.memberCount === 1 ? '1 member on the board' : `${data.memberCount} members on the board`;
+
+  if (!data.entries.length) {
+    const empty = document.createElement('p');
+    empty.className = 'history-empty';
+    empty.textContent = 'No one is on the board yet. Pick a name and check in somewhere to be first!';
+    leaderboardList.appendChild(empty);
+  }
+
+  for (const row of data.entries) {
+    const item = document.createElement('div');
+    item.className = 'leaderboard-row' + (row.me ? ' me' : '') + (row.rank <= 3 ? ` top${row.rank}` : '');
+    const rank = document.createElement('span');
+    rank.className = 'leaderboard-rank';
+    rank.textContent = row.rank;
+    const name = document.createElement('span');
+    name.className = 'leaderboard-name';
+    name.textContent = row.name + (row.me ? ' (you)' : '');
+    const total = document.createElement('span');
+    total.className = 'leaderboard-total';
+    total.textContent = row.total;
+    item.append(rank, name, total);
+    leaderboardList.appendChild(item);
+  }
+
+  // Prompt people who aren't on the board yet.
+  const joinBtn = document.getElementById('leaderboard-join-btn');
+  if (!data.me) {
+    joinBtn.textContent = 'Choose a name to join';
+    leaderboardJoin.classList.remove('hidden');
+  } else if (data.me.rank === null) {
+    joinBtn.textContent = 'Change name';
+    leaderboardJoin.classList.add('hidden');
+    const note = document.createElement('p');
+    note.className = 'history-empty';
+    note.textContent = 'Check in somewhere to appear on the board.';
+    leaderboardList.appendChild(note);
+  }
+}
+
+document.getElementById('leaderboard-btn').addEventListener('click', openLeaderboard);
+document.getElementById('menu-leaderboard').addEventListener('click', openLeaderboard);
+document.getElementById('leaderboard-close').addEventListener('click', closeLeaderboard);
+document.getElementById('leaderboard-join-btn').addEventListener('click', openName);
+leaderboardOverlay.addEventListener('click', e => {
+  if (e.target === leaderboardOverlay) closeLeaderboard();
+});
+
 // ── Bootstrap: check auth then load checkins ──────────────────────────────────
 async function init() {
   const meRes = await fetch('/api/me');
@@ -561,6 +708,7 @@ async function init() {
   }
 
   const user = await meRes.json();
+  showMyName(user.name);
   if (user.email) {
     const emailEl = document.getElementById('user-menu-email');
     emailEl.textContent = user.email;

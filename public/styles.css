@@ -359,7 +359,7 @@ body {
   }
 
   .header-titles h1 {
-    font-size: 0.95rem;
+    font-size: 0.86rem;
   }
 
   .gas-count {
@@ -372,7 +372,28 @@ body {
   }
 
   .progress-track {
-    width: 120px;
+    width: 100px;
+  }
+
+  .header-center {
+    padding: 4px 2px;
+  }
+
+  .header-right {
+    gap: 6px;
+  }
+
+  /* Let the title give way (with an ellipsis) on the narrowest phones. */
+  .header-left {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .header-titles {
+    min-width: 0;
+  }
+  .header-titles h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -855,3 +876,98 @@ body {
   border-radius: 999px;
 }
 .badge.earned .badge-bar-fill { background: #f59e0b; }
+
+/* ── Leaderboard & name ──────────────────────────────────────────────────── */
+
+#leaderboard-overlay,
+#name-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#leaderboard-overlay.hidden,
+#name-overlay.hidden { display: none; }
+
+#leaderboard-close,
+#name-close {
+  background: none;
+  border: none;
+  color: white;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 4px 6px;
+  opacity: 0.8;
+}
+#leaderboard-close:hover,
+#name-close:hover { opacity: 1; }
+
+.leaderboard-list {
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+}
+.leaderboard-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  color: #222;
+}
+.leaderboard-row.me {
+  background: #eff6ff;
+  font-weight: 600;
+}
+.leaderboard-rank {
+  flex: 0 0 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6b7280;
+  background: #f3f4f6;
+}
+.leaderboard-row.top1 .leaderboard-rank { background: #fde68a; color: #92400e; }
+.leaderboard-row.top2 .leaderboard-rank { background: #e5e7eb; color: #374151; }
+.leaderboard-row.top3 .leaderboard-rank { background: #fed7aa; color: #9a3412; }
+.leaderboard-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.leaderboard-total {
+  font-weight: 700;
+  color: #005DAA;
+  font-variant-numeric: tabular-nums;
+}
+.leaderboard-join {
+  padding: 8px 16px 16px;
+}
+.leaderboard-join.hidden { display: none; }
+
+.suggest-body input[type="text"] {
+  font: inherit;
+  font-size: 1rem; /* 16px+ so iPhone Safari doesn't zoom on focus */
+  padding: 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+.name-hint { font-size: 0.75rem; color: #6b7280; }
+
+.user-menu-name {
+  padding: 10px 14px 2px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: #111827;
+}
+.user-menu-name.hidden { display: none; }
