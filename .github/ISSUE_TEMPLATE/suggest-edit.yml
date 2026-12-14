@@ -1,0 +1,36 @@
+name: Suggest an edit
+description: A warehouse or gas station is missing, closed, misplaced, or has the wrong name or address.
+title: "[Edit] "
+labels: ["location-edit"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping keep the map accurate! Issues here are **public**, so please don't include personal information.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What needs fixing?
+      options:
+        - Name is wrong
+        - Pin is in the wrong place
+        - Address or city is wrong
+        - Closed, moved, or doesn't exist
+        - Missing warehouse or gas station
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Which location?
+      description: Name and city or state, e.g. "Kirkland, WA warehouse".
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What should it say instead? A link to Costco's location page helps.
+    validations:
+      required: true
