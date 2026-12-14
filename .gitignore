@@ -1,14 +1,32 @@
-# Wrangler cache
+# Wrangler cache and local-only config
 .wrangler/
+.dev.vars
+.dev.vars.*
 
-# Claude Code
+# Claude Code (settings, local config, preview helpers)
 .claude/
 
 # macOS
 .DS_Store
 
-# Apple keys
+# Keys, certificates and secrets
 *.p8
+AuthKey_*
+*.pem
+*.key
+*.p12
+.env
+.env.*
 
 # Generator cache
 .cache/
+
+# Node / tooling
+node_modules/
+*.log
+npm-debug.log*
+
+# Editors
+.vscode/
+.idea/
+*.swp
