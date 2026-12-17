@@ -1,0 +1,40 @@
+name: Uptime check
+
+# Every 15 minutes: the homepage must return 200 and /api/me must return 401
+# (401 = the Worker is running and correctly refusing a signed-out request).
+# A failed run makes GitHub email the repo owner. Adds ~100 Worker requests/day.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check kirklandcertified.com
+        run: |
+          check() {  # url, expected status
+            for attempt in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$1" || echo 000)
+              if [ "$code" = "$2" ]; then
+                echo "OK   $1 -> $code"
+                return 0
+              fi
+              echo "Try $attempt: $1 -> $code (expected $2)"
+              [ "$attempt" -lt 3 ] && sleep 20
+            done
+            echo "::error::$1 returned $code, expected $2"
+            return 1
+          }
+          fail=0
+          check https://kirklandcertified.com/ 200 || fail=1
+          check https://kirklandcertified.com/api/me 401 || fail=1
+          exit $fail
